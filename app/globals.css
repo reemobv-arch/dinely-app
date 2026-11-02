@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap');
 /* ============ Dinely app — dark glass & silver ============ */
 :root{
   color-scheme: dark;
@@ -9,7 +10,7 @@
   /* --au = echt goud, alleen logo + een enkel accent. */
   --au:#C9A24B; --au-2:#E4C67E; --au-dim:#8C7231;
   --good:#77BE9B; --warn:#E0AE55; --crit:#CE7460;
-  --ff-display:"Didot","Bodoni 72","Bodoni MT","Hoefler Text",Garamond,"Times New Roman",serif;
+  --ff-display:"Cormorant Garamond",Garamond,"Hoefler Text","Times New Roman",serif;
   --ff-body:-apple-system,"Helvetica Neue","Segoe UI",Roboto,system-ui,Arial,sans-serif;
   --ff-mono:-apple-system,"Helvetica Neue","Segoe UI",Roboto,system-ui,Arial,sans-serif;
   --sh-1:0 1px 0 rgba(255,255,255,.04) inset, 0 10px 30px -12px rgba(0,0,0,.7);
@@ -93,7 +94,13 @@ img{display:block;max-width:100%}
 .flabel{display:block;font-family:var(--ff-mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
 .inp{width:100%;background:rgba(255,255,255,.05);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(200,208,218,.20);border-radius:11px;padding:13px 15px;color:var(--text);font-size:16px;box-shadow:0 1px 0 rgba(255,255,255,.05) inset;transition:.18s}
 .inp:focus{outline:none;border-color:var(--gold-dim);box-shadow:0 0 0 3px rgba(200,208,218,.14), 0 1px 0 rgba(255,255,255,.05) inset}
+.inp::placeholder{color:var(--muted-2)}
 .inp.ta{min-height:96px;resize:vertical}
+/* iOS rendert lege date/time-inputs veel te hoog en vrijwel leeg; native chrome
+   uit en de tekst verticaal gecentreerd zodat ze dezelfde hoogte krijgen als de
+   andere velden. */
+.inp[type="date"],.inp[type="time"]{-webkit-appearance:none;appearance:none;min-height:0;height:50px;display:flex;align-items:center}
+.inp[type="date"]::-webkit-date-and-time-value{text-align:left}
 .field{margin-bottom:18px}
 
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:13px 22px;border-radius:100px;font-family:var(--ff-mono);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;transition:.2s}
@@ -125,11 +132,13 @@ img{display:block;max-width:100%}
 .dinely-darktiles{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9) saturate(.65)}
 
 /* kaart-popup (klik op marker -> klikbare restaurantnaam) */
-.dinely-popwrap .leaflet-popup-content-wrapper{background:var(--surface-3,#463a2e);border:1px solid var(--line-2);border-radius:100px;box-shadow:0 6px 18px rgba(0,0,0,.45);padding:0}
+.dinely-popwrap .leaflet-popup-content-wrapper{background:var(--surface-3,#463a2e);border:1px solid var(--line-2);border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.45);padding:0}
 .dinely-popwrap .leaflet-popup-content{margin:0}
 .dinely-popwrap .leaflet-popup-tip{background:var(--surface-3,#463a2e);border:1px solid var(--line-2)}
-.dinely-pop{font-family:var(--ff-body);font-size:13px;font-weight:600;color:var(--gold-2,#e4c67e);padding:8px 16px;white-space:nowrap;cursor:pointer;background:none;border:0}
-.dinely-pop::after{content:" →";color:var(--muted);font-weight:400}
+.dinely-pop{display:flex;flex-direction:column;gap:2px;align-items:flex-start;text-align:left;font-family:var(--ff-body);padding:8px 15px;white-space:nowrap;cursor:pointer;background:none;border:0}
+.dinely-pop-naam{font-size:13px;font-weight:600;color:var(--gold-2,#e4c67e)}
+.dinely-pop-naam::after{content:" →";color:var(--muted);font-weight:400}
+.dinely-pop-deals{font-family:var(--ff-mono);font-size:10.5px;color:#a8dcc4;letter-spacing:.02em}
 
 /* systeem-polish (luxe) */
 html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}

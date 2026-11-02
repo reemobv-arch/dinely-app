@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useApp } from "@/lib/appauth";
-import { saveCreator, uploadCreatorPhoto, validateStatsImage } from "@/lib/appdata";
+import { saveCreator, uploadCreatorPhoto, validateStatsImage, saveOntoereikendeAanmelding } from "@/lib/appdata";
 import { useT } from "@/lib/i18n";
 import Waiting from "../Waiting";
 import styles from "./creator.module.css";
@@ -21,7 +21,7 @@ export default function CreatorPage() {
   const [step, setStep] = useState(0);
   const [naam, setNaam] = useState("");
   const [email, setEmail] = useState("");
-  const [regio, setRegio] = useState("Amsterdam");
+  const [regio, setRegio] = useState("");
   const [geslacht, setGeslacht] = useState<"vrouw" | "man" | "">("");
   const [leeftijd, setLeeftijd] = useState<number | "">("");
   const [foto, setFoto] = useState("");
@@ -65,6 +65,31 @@ export default function CreatorPage() {
 
   const totaal = (ig.vol || 0) + (tt.vol || 0);
   const genoeg = totaal >= MIN_VOLGERS;
+
+  // Valt de creator op het laatste scherm af op te weinig volgers? Dan bewaren we
+  // de ingevulde gegevens toch (voor de admin, tab "Ontoereikend"). Eenmalig.
+  const ontoereikendBewaard = useRef(false);
+  useEffect(() => {
+    if (step !== 8 || genoeg || ontoereikendBewaard.current) return;
+    ontoereikendBewaard.current = true;
+    void saveOntoereikendeAanmelding({
+      naam,
+      email: email.trim(),
+      instagram: ig.handle,
+      tiktok: tt.handle,
+      volgers: totaal,
+      igVolgers: ig.vol || 0,
+      ttVolgers: tt.vol || 0,
+      categorie: categorieen.join(", "),
+      regio: regio.trim() || "Amsterdam",
+      geslacht,
+      ...(typeof leeftijd === "number" && leeftijd > 0 ? { leeftijd } : {}),
+      ...(session?.phone ? { telefoon: session.phone } : {}),
+      ...(foto ? { foto } : {}),
+      ...(statsFoto ? { statsFoto } : {}),
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, genoeg]);
   const leeftijdOk = typeof leeftijd === "number" && leeftijd >= 16 && leeftijd <= 100;
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
@@ -72,7 +97,7 @@ export default function CreatorPage() {
     step === 0
       ? !!naam.trim() && emailOk
       : step === 1
-      ? !!regio.trim()
+      ? true
       : step === 2
       ? !!geslacht
       : step === 3
@@ -96,7 +121,7 @@ export default function CreatorPage() {
       foto,
       statsFoto,
       categorie: categorieen.join(", "),
-      regio,
+      regio: regio.trim() || "Amsterdam",
       geslacht,
     };
     saveProfile(prof);
@@ -269,7 +294,7 @@ export default function CreatorPage() {
             <span className="eyebrow">{t("Stap")} 8 {t("van")} {STEPS}</span>
             <h1 className={styles.h1}>{t("Bewijs je bereik")} <span style={{ color: "var(--muted-2)" }}>{t("(optioneel)")}</span></h1>
             <p className={styles.lead}>
-              {t("Heb je een creator-/zakelijk account met statistieken? Upload dan een screenshot van je meest recente story of post (Instagram of TikTok) — zo zien restaurants je echte bereik. Geen statistieken? Sla deze stap gerust over.")}
+              {t("Heb je een creator-/zakelijk account met statistieken? Upload dan een screenshot van je meest recente story of post (Instagram of TikTok). Zo zien restaurants je echte bereik. Geen statistieken? Sla deze stap gerust over.")}
             </p>
             <label
               className={styles.fotoTile}
