@@ -1,3 +1,5 @@
+// SYNC: gedeelde domeinlogica. Canonieke bron = tably-dashboard/lib/tier.ts.
+// Houd dinely-app/lib/tier.ts hieraan identiek (controleer met `npm run drift`).
 // Creator-niveaus op basis van opgespaarde waarderingspunten.
 // Onder de 25 punten: nog geen niveau. Daarna Bronze / Silver / Gold.
 export type Tier = "bronze" | "silver" | "gold";
