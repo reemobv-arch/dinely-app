@@ -7,17 +7,27 @@ import {
   listMyApplications,
   listAllDeals,
   getRestaurantById,
-  uploadContentFile,
+  uploadContentFileResumable,
   createContent,
   markApplicationContentPosted,
   awardPoints,
 } from "@/lib/appdata";
-import type { Application } from "@/lib/types";
+import type { Application, ContentItem } from "@/lib/types";
 import { useT } from "@/lib/i18n";
 import Waiting from "../../Waiting";
 import styles from "./content.module.css";
 
-type Picked = { file: File; url: string; type: "image" | "video" };
+type Picked = {
+  id: string; // stabiele sleutel voor updates tijdens uploaden
+  file: File;
+  url: string;
+  type: "image" | "video";
+  soort: "food" | "sfeer"; // per media: food of sfeer
+  beschrijving: string; // per media: eigen omschrijving (eten, cocktail, sfeer…)
+  progress: number; // 0-100 upload-voortgang
+  uploaded?: ContentItem; // resultaat zodra de upload klaar is
+  failed?: boolean;
+};
 
 export default function ContentPage() {
   const params = useParams();
@@ -32,9 +42,6 @@ export default function ContentPage() {
   const [notFound, setNotFound] = useState(false);
 
   const [picked, setPicked] = useState<Picked[]>([]);
-  const [soort, setSoort] = useState<"" | "food" | "sfeer">("");
-  const [gerecht, setGerecht] = useState("");
-  const [caption, setCaption] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -59,15 +66,29 @@ export default function ContentPage() {
 
   function onPick(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
-    const next = files.map((f) => ({
+    const next: Picked[] = files.map((f) => ({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       file: f,
       url: URL.createObjectURL(f),
       type: (f.type.startsWith("video") ? "video" : "image") as "image" | "video",
+      soort: "food",
+      beschrijving: "",
+      progress: 0,
     }));
     setPicked((p) => [...p, ...next]);
+    // Direct beginnen met uploaden (op de achtergrond), niet pas bij 'Plaatsen'.
+    next.forEach((item) => {
+      uploadContentFileResumable(item.file, (pct) => patchById(item.id, { progress: pct }))
+        .then((uploaded) => patchById(item.id, { uploaded, progress: 100 }))
+        .catch(() => patchById(item.id, { failed: true }));
+    });
+    e.target.value = "";
   }
-  function remove(i: number) {
-    setPicked((p) => p.filter((_, idx) => idx !== i));
+  function patchById(pid: string, patch: Partial<Picked>) {
+    setPicked((p) => p.map((x) => (x.id === pid ? { ...x, ...patch } : x)));
+  }
+  function removeById(pid: string) {
+    setPicked((p) => p.filter((x) => x.id !== pid));
   }
 
   async function submit() {
@@ -75,19 +96,23 @@ export default function ContentPage() {
     setBusy(true);
     setError(null);
     try {
-      const media = [];
+      // Per media een eigen content-item: elk stuk kan food óf sfeer zijn en een
+      // eigen beschrijving hebben (de ene over het eten, de ander over de cocktail).
+      // De bestanden zijn al bij het kiezen geüpload; hier gebruiken we het
+      // resultaat (of, mocht er nog eentje lopen, ronden we die eerst af).
       for (const p of picked) {
-        media.push(await uploadContentFile(p.file));
+        const item = p.uploaded ?? (await uploadContentFileResumable(p.file));
+        const besch = p.beschrijving.trim();
+        await createContent({
+          restaurantId: app.restaurantId,
+          dealId: app.dealId,
+          naam: profile.naam || app.handle || "Creator",
+          caption: besch,
+          media: [item],
+          soort: p.soort,
+          gerecht: p.soort === "food" ? besch : "",
+        });
       }
-      await createContent({
-        restaurantId: app.restaurantId,
-        dealId: app.dealId,
-        naam: profile.naam || app.handle || "Creator",
-        caption,
-        media,
-        soort: soort || "sfeer",
-        gerecht: soort === "food" ? gerecht.trim() : "",
-      });
       if (app.id) {
         await markApplicationContentPosted(app.id);
         awardPoints(app.id, "content"); // best-effort, blokkeert de flow niet
@@ -110,6 +135,7 @@ export default function ContentPage() {
     );
   }
 
+  const bezigUploaden = picked.some((p) => !p.uploaded && !p.failed);
   return (
     <div className={styles.wrap}>
       <header className={styles.head}>
@@ -121,59 +147,77 @@ export default function ContentPage() {
         <h1 className={styles.h1}>{t("Plaats je content")}</h1>
 
         <div className={styles.note}>
-          <b>{t("Vergeet niet @DinelyApp te taggen")}</b> {t("in je story/reel op Instagram of TikTok. Upload daarna dezelfde foto's of video hier")}{gevraagd ? ` (${t("gevraagd")}: ${gevraagd})` : ""}.
+          <b>{t("We waarderen het als je @DinelyApp tagt")}</b> {t("in je story/reel op Instagram of TikTok. Upload daarna dezelfde foto's of video hier")}{gevraagd ? ` (${t("gevraagd")}: ${gevraagd})` : ""}.
         </div>
 
-        <label className={styles.lbl}>{t("Wat voor content is dit?")}</label>
-        <div className={styles.soortRow}>
-          <button
-            type="button"
-            className={`${styles.soortBtn} ${soort === "food" ? styles.soortOn : ""}`}
-            onClick={() => setSoort("food")}
-          >
-            🍽️ Food
-            <span>{t("Van het eten/gerecht")}</span>
-          </button>
-          <button
-            type="button"
-            className={`${styles.soortBtn} ${soort === "sfeer" ? styles.soortOn : ""}`}
-            onClick={() => setSoort("sfeer")}
-          >
-            ✨ {t("Sfeer")}
-            <span>{t("Interieur, vibe, beleving")}</span>
-          </button>
-        </div>
         <p className={styles.soortHint}>
-          {soort === "food"
-            ? t("Deze content komt bij het restaurant onder Food te staan.")
-            : soort === "sfeer"
-            ? t("Deze content komt bij het restaurant onder Sfeer te staan.")
-            : t("Kies of dit food- of sfeer-content is.")}
+          {t("Kies per foto of video of het food of sfeer is, en geef een korte beschrijving (de ene kan over het eten gaan, de ander over de cocktail).")}
         </p>
 
-        {soort === "food" && (
-          <>
-            <label className={styles.lbl}>{t("Welk gerecht is dit? (optioneel)")}</label>
-            <input
-              className={styles.inp}
-              value={gerecht}
-              onChange={(e) => setGerecht(e.target.value)}
-              placeholder={t("Bijv. Short rib met truffelpuree")}
-            />
-          </>
+        {bezigUploaden && (
+          <div className={styles.note} style={{ marginTop: 12 }}>
+            {t("Je bestanden uploaden nu. Houd Dinely open tot ze klaar zijn (✓), dan kun je plaatsen.")}
+          </div>
         )}
 
         {picked.length > 0 && (
-          <div className={styles.grid}>
+          <div className={styles.items}>
             {picked.map((p, i) => (
-              <div key={i} className={styles.thumb}>
-                {p.type === "video" ? (
-                  <video src={p.url} muted playsInline className={styles.media} />
-                ) : (
-                  <img src={p.url} alt="" className={styles.media} />
-                )}
-                <button className={styles.rm} onClick={() => remove(i)}>✕</button>
-                {p.type === "video" && <span className={styles.vtag}>video</span>}
+              <div key={i} className={styles.item}>
+                <div className={styles.thumb}>
+                  {p.type === "video" ? (
+                    <video
+                      src={p.url}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      className={styles.media}
+                      onLoadedMetadata={(e) => {
+                        try {
+                          e.currentTarget.currentTime = 0.1;
+                        } catch {
+                          /* niet kritiek */
+                        }
+                      }}
+                    />
+                  ) : (
+                    <img src={p.url} alt="" className={styles.media} />
+                  )}
+                  <button className={styles.rm} onClick={() => removeById(p.id)}>✕</button>
+                  {p.type === "video" && <span className={styles.vtag}>video</span>}
+                  {/* Upload-voortgang per item (of 'klaar'/'mislukt'). */}
+                  {p.failed ? (
+                    <span className={styles.upState} style={{ color: "var(--crit)" }}>{t("mislukt")}</span>
+                  ) : p.uploaded ? (
+                    <span className={styles.upState} style={{ color: "var(--good)" }}>{t("klaar ✓")}</span>
+                  ) : (
+                    <span className={styles.upOverlay}>{p.progress}%</span>
+                  )}
+                </div>
+                <div className={styles.itemCtrl}>
+                  <div className={styles.soortRow}>
+                    <button
+                      type="button"
+                      className={`${styles.soortMini} ${p.soort === "food" ? styles.soortOn : ""}`}
+                      onClick={() => patchById(p.id, { soort: "food" })}
+                    >
+                      🍽️ Food
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.soortMini} ${p.soort === "sfeer" ? styles.soortOn : ""}`}
+                      onClick={() => patchById(p.id, { soort: "sfeer" })}
+                    >
+                      ✨ {t("Sfeer")}
+                    </button>
+                  </div>
+                  <input
+                    className={styles.inp}
+                    value={p.beschrijving}
+                    onChange={(e) => patchById(p.id, { beschrijving: e.target.value })}
+                    placeholder={p.soort === "food" ? t("Bijv. Short rib met truffelpuree") : t("Bijv. het rooftop-terras")}
+                  />
+                </div>
               </div>
             ))}
           </div>
@@ -191,14 +235,6 @@ export default function ContentPage() {
           onChange={onPick}
         />
 
-        <label className={styles.lbl}>{t("Bijschrift (optioneel)")}</label>
-        <textarea
-          className={styles.ta}
-          value={caption}
-          onChange={(e) => setCaption(e.target.value)}
-          placeholder={t("Bijv. Wat een avond bij dit restaurant…")}
-        />
-
         {error && <div className={styles.err}>{error}</div>}
       </div>
 
@@ -206,10 +242,16 @@ export default function ContentPage() {
         <button
           className="btn btn-gold"
           style={{ flex: 1 }}
-          disabled={busy || picked.length === 0 || !soort}
+          disabled={busy || picked.length === 0 || bezigUploaden}
           onClick={submit}
         >
-          {busy ? <Waiting label={t("Uploaden")} /> : `${t("Plaats op")} ${restNaam}`}
+          {busy ? (
+            <Waiting label={t("Plaatsen")} />
+          ) : bezigUploaden ? (
+            <Waiting label={t("Uploaden")} />
+          ) : (
+            `${t("Plaats op")} ${restNaam}`
+          )}
         </button>
       </div>
     </div>

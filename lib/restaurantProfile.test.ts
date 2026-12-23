@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { heeftFoto, isProfielCompleet } from "./restaurantProfile";
+import { heeftFoto, isProfielCompleet, coverFoto } from "./restaurantProfile";
 import type { Restaurant } from "./types";
 
 const compleet: Partial<Restaurant> = {
@@ -20,6 +20,21 @@ describe("heeftFoto", () => {
     expect(heeftFoto({ sfeer: [null], eten: [], video: null })).toBe(false);
     expect(heeftFoto(null)).toBe(false);
     expect(heeftFoto(undefined)).toBe(false);
+  });
+});
+
+describe("coverFoto", () => {
+  it("pakt de eerste sfeerfoto", () => {
+    expect(coverFoto({ sfeer: ["s1.jpg", "s2.jpg"], eten: ["e1.jpg"], video: null })).toBe("s1.jpg");
+  });
+  it("valt terug op een etenfoto als er geen sfeerfoto is", () => {
+    expect(coverFoto({ sfeer: [null], eten: ["e1.jpg"], video: null })).toBe("e1.jpg");
+    expect(coverFoto({ sfeer: [], eten: ["e1.jpg"], video: null })).toBe("e1.jpg");
+  });
+  it("null zonder foto's", () => {
+    expect(coverFoto({ sfeer: [null], eten: [], video: null })).toBe(null);
+    expect(coverFoto(null)).toBe(null);
+    expect(coverFoto(undefined)).toBe(null);
   });
 });
 

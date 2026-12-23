@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
 import { useApp } from "@/lib/appauth";
+import { creatorShare, isGratisDiner } from "@/lib/money";
 import {
   getRestaurantById,
   listDealsFor,
@@ -15,11 +17,18 @@ import {
   type PublicRestaurant,
 } from "@/lib/appdata";
 import type { Deal, Review, Content } from "@/lib/types";
+import { adresLabel } from "@/lib/adres";
+import { contentRechtUitleg } from "@/lib/contentRechten";
 import { qualifiesForDeal } from "@/lib/qualify";
 import { isInviteLocked } from "@/lib/dealVisibility";
 import { todayISO, addDays, formatNL, isPastISO } from "@/lib/format";
+import { contentDeadlineUren } from "@/lib/contentDeadline";
+import { normaliseerOpeningstijden, DAG_KEYS, DAG_LABEL } from "@/lib/openingstijden";
+import { magTegenvoorstel } from "@/lib/tegenvoorstel";
+import type { Tegenvoorstel } from "@/lib/types";
 import { useT } from "@/lib/i18n";
 import Waiting from "../../Waiting";
+import TegenvoorstelSheet from "../../TegenvoorstelSheet";
 import styles from "./restaurant.module.css";
 
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -51,18 +60,87 @@ export default function RestaurantPage() {
 
   const [statusByDeal, setStatusByDeal] = useState<Record<string, string>>({});
   const [dateByDeal, setDateByDeal] = useState<Record<string, string>>({});
+  // Ingeklapte deal-omschrijvingen (lange tekst achter "lees meer").
+  const [omsOpen, setOmsOpen] = useState<Set<string>>(new Set());
+  const toggleOms = (id?: string) =>
+    setOmsOpen((prev) => {
+      const n = new Set(prev);
+      if (!id) return n;
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
+  // Uitgeklapte deal-cards. Standaard staat alleen de bovenste open; de rest is
+  // een compacte kaart (titel + status) die uitklapt als je erop tikt.
+  const [openDeals, setOpenDeals] = useState<Set<string>>(new Set());
+  const dealsSeeded = useRef(false);
+  useEffect(() => {
+    if (!dealsSeeded.current && deals.length) {
+      dealsSeeded.current = true;
+      setOpenDeals(new Set(deals[0]?.id ? [deals[0].id] : []));
+    }
+  }, [deals]);
+  const toggleDeal = (id?: string) =>
+    setOpenDeals((prev) => {
+      const n = new Set(prev);
+      if (!id) return n;
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
+  // Bij meer dan 4 deals tonen we er eerst 4; de rest komt achter "Toon meer".
+  const [toonAlleDeals, setToonAlleDeals] = useState(false);
+  const MAX_DEALS_INGEKLAPT = 4;
+  // Tegenvoorstel (alleen voor creators met genoeg bereik).
+  const [tvDeal, setTvDeal] = useState<string | null>(null);
+  const canTegen = magTegenvoorstel(profile.igVolgers, profile.ttVolgers);
+
+  async function verstuurTegenvoorstel(d: Deal, tv: Tegenvoorstel) {
+    if (!d.id) return;
+    const isBrand = !!(d.brandId && d.bezoekDatum);
+    const datum = isBrand ? (d.bezoekDatum as string) : "";
+    setPending(d.id);
+    try {
+      await createApplication({
+        dealId: d.id,
+        restaurantId: id,
+        handle: profile.instagram || profile.naam || "Creator",
+        volgers: profile.volgers,
+        platform: platforms,
+        regio: profile.regio,
+        geslacht: profile.geslacht,
+        bezoekDatum: datum,
+        ...(isBrand && d.bezoekTijd ? { bezoekTijd: d.bezoekTijd } : {}),
+        tegenvoorstel: tv,
+      });
+      setStatusByDeal((p) => ({ ...p, [d.id!]: "wacht" }));
+      if (datum) setDateByDeal((p) => ({ ...p, [d.id!]: datum }));
+      setTvDeal(null);
+    } catch {
+      setStatusByDeal((p) => ({ ...p, [d.id!]: "err" }));
+    } finally {
+      setPending(null);
+    }
+  }
+  // Per deal: de eigen aanmelding (id + of content al geplaatst is), voor de to-do.
+  const [appByDeal, setAppByDeal] = useState<Record<string, { id: string; contentPosted: boolean }>>({});
   const [pickDeal, setPickDeal] = useState<string | null>(null);
   const [pickDate, setPickDate] = useState("");
   const [pickTime, setPickTime] = useState("");
   const [motivatie, setMotivatie] = useState("");
+  // Toont een rood randje om het motivatie-veld als iemand op verstuur klikt
+  // zonder iets te typen (het placeholdertekstje lijkt anders al ingevuld).
+  const [motivErr, setMotivErr] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [approved, setApproved] = useState<boolean | null>(null);
+  const [heeftIban, setHeeftIban] = useState(true); // tot we het tegendeel weten niet blokkeren
   const [invited, setInvited] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (!uid) return;
     getMyCreator(uid)
-      .then((c) => setApproved(c?.status === "approved"))
+      .then((c) => {
+        setApproved(c?.status === "approved");
+        setHeeftIban(!!(c?.iban && String(c.iban).trim()));
+      })
       .catch(() => setApproved(false));
     listMyInvites(uid).then(setInvited).catch(() => {});
   }, [uid]);
@@ -100,14 +178,17 @@ export default function RestaurantPage() {
       const mine = await listMyApplications(uid);
       const s: Record<string, string> = {};
       const dt: Record<string, string> = {};
+      const abd: Record<string, { id: string; contentPosted: boolean }> = {};
       mine.forEach((a) => {
         if (a.dealId) {
           s[a.dealId] = a.status;
           if (a.bezoekDatum) dt[a.dealId] = a.bezoekDatum;
+          if (a.id) abd[a.dealId] = { id: a.id, contentPosted: !!a.contentPosted };
         }
       });
       setStatusByDeal(s);
       setDateByDeal(dt);
+      setAppByDeal(abd);
     })();
   }, [uid]);
 
@@ -155,10 +236,14 @@ export default function RestaurantPage() {
 
   const photos = (r.media?.sfeer ?? []).filter(Boolean) as string[];
   const eten = (r.media?.eten ?? []).filter(Boolean) as string[];
+  const sfeerVideo = (r.media?.video || "").trim();
   const cover = photos[0];
+  // Alles op één schaal /10. vibe staat al op /10 (sfeer x2); food en service
+  // komen uit sterren (/5) en schalen we hier naar /10, zodat de drie tegels
+  // dezelfde noemer hebben en "X/10" klopt.
   const vibe = avg(reviews.map((x) => x.vibe ?? 0));
-  const food = avg(reviews.map((x) => x.food ?? 0));
-  const service = avg(reviews.map((x) => x.service ?? 0));
+  const food = avg(reviews.map((x) => (x.food ?? 0) * 2));
+  const service = avg(reviews.map((x) => (x.service ?? 0) * 2));
 
   return (
     <div className={styles.wrap}>
@@ -176,9 +261,17 @@ export default function RestaurantPage() {
               <div
                 key={i}
                 className={styles.heroSlide}
-                style={{ backgroundImage: `url(${p})` }}
                 onClick={() => setLb({ photos, start: i })}
-              />
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  className={styles.heroImg}
+                  src={p}
+                  alt=""
+                  loading={i === 0 ? "eager" : "lazy"}
+                  onError={(e) => (e.currentTarget.style.visibility = "hidden")}
+                />
+              </div>
             ))}
           </div>
         ) : (
@@ -194,24 +287,81 @@ export default function RestaurantPage() {
           </div>
         )}
         <div className={styles.heroText}>
-          {r.keuken && <span className="eyebrow">{r.keuken}</span>}
+          {(r.categorie || r.keuken) && (
+            <span className="eyebrow">{[r.categorie, r.keuken].filter(Boolean).join(" · ")}</span>
+          )}
           <h1 className={styles.name}>{r.naam || t("Naamloos restaurant")}</h1>
-          <div className={styles.sub}>{[r.prijs, r.adres].filter(Boolean).join(" · ")}</div>
+          <div className={styles.sub}>{[r.prijs, adresLabel(r.adres, r.stad)].filter(Boolean).join(" · ")}</div>
         </div>
       </div>
 
       {(vibe != null || food != null) && (
         <div className={styles.scores}>
-          {vibe != null && <div className={styles.score}><b>{vibe.toFixed(1)}</b><span>vibe</span></div>}
-          {food != null && <div className={styles.score}><b>{food.toFixed(1)}</b><span>food</span></div>}
-          {service != null && <div className={styles.score}><b>{service.toFixed(1)}</b><span>service</span></div>}
+          {vibe != null && <div className={styles.score}><b>{vibe.toFixed(1)}<i className={styles.scoreMax}>/10</i></b><span>vibe</span></div>}
+          {food != null && <div className={styles.score}><b>{food.toFixed(1)}<i className={styles.scoreMax}>/10</i></b><span>food</span></div>}
+          {service != null && <div className={styles.score}><b>{service.toFixed(1)}<i className={styles.scoreMax}>/10</i></b><span>service</span></div>}
+        </div>
+      )}
+
+      {reviews.length > 0 && (
+        <div className={styles.trustStrip}>
+          <span className={styles.trustItem}>
+            ✓ <b>{reviews.length}</b>{" "}
+            {reviews.length === 1 ? t("creator werkte hier al samen") : t("creators werkten hier al samen")}
+          </span>
         </div>
       )}
 
       {(r.sfeer || r.omschrijving) && (
         <div className={styles.section}>
-          {r.sfeer && <div className={styles.sfeer}>{r.sfeer}</div>}
+          {r.sfeer && (
+            <div className={styles.sfeerChips}>
+              {r.sfeer
+                .split(/[,;]/)
+                .map((w) => w.trim())
+                .filter(Boolean)
+                .map((w, i) => (
+                  <span key={i} className={styles.sfeerChip}>{w}</span>
+                ))}
+            </div>
+          )}
           {r.omschrijving && <p className={styles.desc}>{r.omschrijving}</p>}
+        </div>
+      )}
+
+      {(() => {
+        const ot = normaliseerOpeningstijden(r.openingstijden, r.categorie);
+        const vandaag = (new Date().getDay() + 6) % 7; // JS: 0=zo -> onze index 0=ma
+        return (
+          <div className={styles.section}>
+            <h2 className={styles.h2}>{t("Openingstijden")}</h2>
+            <div className={styles.openRows}>
+              {DAG_KEYS.map((key, i) => (
+                <div
+                  key={key}
+                  className={`${styles.openRow} ${i === vandaag ? styles.openVandaag : ""}`}
+                >
+                  <span className={styles.openDag}>{t(DAG_LABEL[key])}</span>
+                  <span className={styles.openTijd}>
+                    {ot[i].gesloten ? t("Gesloten") : `${ot[i].open} ${t("tot")} ${ot[i].dicht}`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
+      {sfeerVideo && (
+        <div className={styles.section}>
+          <h2 className={styles.h2}>{t("Sfeervideo")}</h2>
+          <video
+            className={styles.sfeerVideo}
+            src={`${sfeerVideo}#t=0.1`}
+            controls
+            playsInline
+            preload="metadata"
+          />
         </div>
       )}
 
@@ -255,7 +405,11 @@ export default function RestaurantPage() {
                       )}
                     </div>
                     {soort === "food" && c.gerecht && <div className={styles.cDish}>{c.gerecht}</div>}
-                    <div className={styles.cName}>{c.naam}</div>
+                    {c.creatorUid ? (
+                      <Link href={`/c/${c.creatorUid}`} className={styles.cName}>{c.naam}</Link>
+                    ) : (
+                      <div className={styles.cName}>{c.naam}</div>
+                    )}
                     {c.caption && <p className={styles.cCap}>{c.caption}</p>}
                   </div>
                 );
@@ -268,14 +422,27 @@ export default function RestaurantPage() {
       <div className={styles.section}>
         <h2 className={styles.h2}>Reviews</h2>
         {reviews.length === 0 ? (
-          <div className={styles.empty}>{t("Nog geen reviews voor dit restaurant.")}</div>
+          <div className={styles.empty}>
+            <b>{t("Nieuw op Dinely")}</b>
+            <br />
+            {t("Nog geen creators hebben met dit restaurant samengewerkt.")}
+          </div>
         ) : (
           <div className={styles.reviews}>
             {reviews.map((rv) => (
               <div key={rv.id} className={styles.reviewCard}>
                 <div className={styles.rvTop}>
-                  <div className={styles.rvAv}>{(rv.naam || "?").slice(0, 1).toUpperCase()}</div>
-                  <div className={styles.rvName}>{rv.naam || t("Gast")}</div>
+                  {rv.creatorUid ? (
+                    <Link href={`/c/${rv.creatorUid}`} className={styles.rvAuthor}>
+                      <div className={styles.rvAv}>{(rv.naam || "?").slice(0, 1).toUpperCase()}</div>
+                      <div className={styles.rvName}>{rv.naam || t("Gast")}</div>
+                    </Link>
+                  ) : (
+                    <>
+                      <div className={styles.rvAv}>{(rv.naam || "?").slice(0, 1).toUpperCase()}</div>
+                      <div className={styles.rvName}>{rv.naam || t("Gast")}</div>
+                    </>
+                  )}
                   <div className={styles.rvStars}>
                     {"★".repeat(Math.round(rv.sterren))}
                     <span className={styles.rvEmpty}>{"★".repeat(5 - Math.round(rv.sterren))}</span>
@@ -288,57 +455,181 @@ export default function RestaurantPage() {
         )}
       </div>
 
-      <div className={styles.section} style={{ paddingBottom: 40 }}>
-        <h2 className={styles.h2}>{t("Deals")}</h2>
+      <div className={styles.section} style={{ paddingBottom: 40, order: 1 }}>
+        <div className={styles.dealsHead}>
+          <h2 className={styles.h2}>{t("Deals")}</h2>
+          {deals.length > 0 && (
+            <span className={styles.dealsCount}>
+              {deals.length} {t("in totaal")}
+            </span>
+          )}
+        </div>
         {deals.length === 0 ? (
           <div className={styles.empty}>{t("Dit restaurant heeft nog geen deals.")}</div>
         ) : (
+          <>
           <div className={styles.deals}>
-            {deals.map((d) => {
+            {(toonAlleDeals ? deals : deals.slice(0, MAX_DEALS_INGEKLAPT)).map((d) => {
               const stKey = statusByDeal[d.id ?? ""];
               const st = STATUS[stKey ?? ""];
               const applied = !!stKey && stKey !== "err";
               const ok = qualifies(d);
               const inviteLocked = isInviteLocked(d, invited, applied);
               const gesloten = d.status !== "open";
+              const open = openDeals.has(d.id ?? "");
               return (
-                <div key={d.id} className={`${styles.deal} ${inviteLocked ? styles.dealLocked : ""} ${gesloten ? styles.dealLocked : ""}`}>
-                  <div className={styles.dealTop}>
+                <div key={d.id} className={`${styles.deal} ${inviteLocked ? styles.dealLocked : ""} ${gesloten ? styles.dealLocked : ""} ${open ? "" : styles.dealCollapsed}`}>
+                  <button
+                    type="button"
+                    className={styles.dealTop}
+                    onClick={() => toggleDeal(d.id)}
+                    aria-expanded={open}
+                  >
                     <h3>{d.titel}</h3>
                     <span className={styles.reward}>
-                      {gesloten
-                        ? t("Gesloten")
+                      {/* Ben je al gekozen/aangemeld? Dan is 'Gesloten' verwarrend:
+                          toon je beloning. 'Gesloten' alleen voor niet-aangemelde. */}
+                      {applied
+                        ? !isGratisDiner(d.beloningstype, d.bedrag)
+                          ? `€ ${creatorShare(d.bedrag).toLocaleString("nl-NL")} + ${t("diner")}`
+                          : t("Gratis diner")
+                        : gesloten
+                        ? t("Aanmeldingen gesloten")
                         : inviteLocked
                         ? "🔒 Invite only"
-                        : d.beloningstype === "betaald"
-                        ? `€${d.bedrag} + ${t("diner")}`
+                        : !isGratisDiner(d.beloningstype, d.bedrag)
+                        ? `€ ${creatorShare(d.bedrag).toLocaleString("nl-NL")} + ${t("diner")}`
                         : t("Gratis diner")}
                     </span>
-                  </div>
-                  <div className={styles.dealChips}>
-                    {(d.eisen ?? []).map((e, i) => (
-                      <span key={i} className={styles.dealChip}>{e.platform} ≥ {e.minVolgers.toLocaleString("nl-NL")}</span>
-                    ))}
-                    {d.gevraagd && <span className={styles.dealChip}>{d.gevraagd}</span>}
-                  </div>
+                    <span className={styles.dealChev} aria-hidden>{open ? "▴" : "▾"}</span>
+                  </button>
+                  {open && (<>
+                  {/* Volgerseisen alleen relevant vóór het aanmelden; verberg ze
+                      zodra je bent aangemeld/gekozen. */}
+                  {!applied && (d.eisen ?? []).length > 0 && (
+                    <div className={styles.dealChips}>
+                      {(d.eisen ?? []).map((e, i) => (
+                        <span key={i} className={styles.dealChip}>{e.platform} ≥ {e.minVolgers.toLocaleString("nl-NL")}</span>
+                      ))}
+                    </div>
+                  )}
+
+                  {d.omschrijving && (() => {
+                    const open = omsOpen.has(d.id ?? "");
+                    // Alleen inklappen bij een echt lange tekst; korte blijft heel.
+                    const lang = d.omschrijving.length > 160;
+                    return (
+                      <div className={styles.dealDescWrap}>
+                        <p className={`${styles.dealDesc} ${lang && !open ? styles.dealDescClamp : ""}`}>
+                          {d.omschrijving}
+                        </p>
+                        {lang && (
+                          <button type="button" className={styles.leesMeer} onClick={() => toggleOms(d.id)}>
+                            {open ? t("Minder") : t("Lees meer")}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Wat de creator hiervoor levert: vóór aanmelden duidelijk en
+                      dikgedrukt, zodat je weet wat je terugdoet voor de beloning. */}
+                  {!applied &&
+                    (d.gevraagd ||
+                      (d.aantalStories ?? 0) > 0 ||
+                      (d.aantalPosts ?? 0) > 0 ||
+                      (d.inhoud?.length ?? 0) > 0) && (
+                      <div className={styles.todo}>
+                        <span className={styles.todoTitle}>{t("Wat jij hiervoor doet")}</span>
+                        <ul className={styles.todoList}>
+                          {d.gevraagd && <li>{d.gevraagd}</li>}
+                          {(d.aantalStories ?? 0) > 0 && <li>{d.aantalStories} {t("stories")}</li>}
+                          {(d.aantalPosts ?? 0) > 0 && (
+                            <li>{d.aantalPosts} {(d.aantalPosts ?? 0) === 1 ? t("post") : t("posts")}</li>
+                          )}
+                          {(d.inhoud?.length ?? 0) > 0 && (
+                            <li>{t("Laat zien:")} {d.inhoud!.join(", ")}</li>
+                          )}
+                          <li>{t("Tag @DinelyApp in je content")}</li>
+                          <li>{t("Plaatsen binnen")} {contentDeadlineUren(d.gevraagd)} {t("uur na je bezoek")}</li>
+                        </ul>
+                      </div>
+                    )}
+
+                  {/* Contentrechten: wat het restaurant met je content mag (vooraf duidelijk). */}
+                  <p className={styles.dealRechten}>
+                    📄 {t("Rechten")}: {t(contentRechtUitleg(d.contentRechten))}
+                  </p>
 
                   {inviteLocked ? (
                     <div className={styles.reqBox}>
                       {t("Deze deal is")} <b>{t("exclusief")}</b> {t("en alleen op uitnodiging. Word je uitgenodigd door dit restaurant, dan kun je hier reageren.")}
                     </div>
                   ) : applied ? (
-                    <div className={`${styles.statusBox} ${styles[st?.cls ?? "wacht"]}`}>
-                      {stKey === "geaccepteerd"
-                        ? `✓ ${t("Je bent gekozen — je komt op")} ${formatNL(dateByDeal[d.id ?? ""])}.`
-                        : stKey === "afgewezen"
-                        ? t("Deze keer niet gelukt, volgende kans komt snel.")
-                        : `${t("Aangevraagd — je koos")} ${formatNL(dateByDeal[d.id ?? ""])}.`}
-                    </div>
+                    <>
+                      <div className={`${styles.statusBox} ${styles[st?.cls ?? "wacht"]}`}>
+                        {stKey === "geaccepteerd"
+                          ? `✓ ${t("Je bent gekozen — je komt op")} ${formatNL(dateByDeal[d.id ?? ""])}.`
+                          : stKey === "afgewezen"
+                          ? t("Deze keer niet gelukt, volgende kans komt snel.")
+                          : `${t("Aangevraagd — je koos")} ${formatNL(dateByDeal[d.id ?? ""])}.`}
+                      </div>
+                      {stKey !== "afgewezen" &&
+                        (d.gevraagd || (d.inhoud?.length ?? 0) > 0 || (d.aantalStories ?? 0) > 0 || (d.aantalPosts ?? 0) > 0) && (
+                          <div className={styles.todo}>
+                            <span className={styles.todoTitle}>
+                              {stKey === "geaccepteerd" ? t("Je to-do") : t("Wat je maakt")}
+                            </span>
+                            {stKey === "geaccepteerd" && (
+                              <div className={styles.todoInfo}>
+                                {dateByDeal[d.id ?? ""] && (
+                                  <span>{t("Bezoek")}: <b>{formatNL(dateByDeal[d.id ?? ""])}</b></span>
+                                )}
+                                <span>
+                                  {t("Beloning")}:{" "}
+                                  <b>
+                                    {!isGratisDiner(d.beloningstype, d.bedrag)
+                                      ? `€ ${creatorShare(d.bedrag).toLocaleString("nl-NL")} + ${t("diner")}`
+                                      : t("Gratis diner")}
+                                  </b>
+                                </span>
+                                <span>
+                                  {t("Publiceer")}: <b>{t("binnen")} {contentDeadlineUren(d.gevraagd)} {t("uur na je bezoek")}</b>
+                                </span>
+                              </div>
+                            )}
+                            <ul className={styles.todoList}>
+                              {d.gevraagd && <li>{d.gevraagd}</li>}
+                              {(d.aantalStories ?? 0) > 0 && <li>{d.aantalStories} {t("stories")}</li>}
+                              {(d.aantalPosts ?? 0) > 0 && (
+                                <li>{d.aantalPosts} {(d.aantalPosts ?? 0) === 1 ? t("post") : t("posts")}</li>
+                              )}
+                              {(d.inhoud?.length ?? 0) > 0 && (
+                                <li>{t("Laat zien:")} {d.inhoud!.join(", ")}</li>
+                              )}
+                            </ul>
+                          </div>
+                        )}
+                      {/* Zelfde to-do als in Mijn deals: content uploaden. */}
+                      {stKey === "geaccepteerd" && d.id && appByDeal[d.id] && !appByDeal[d.id].contentPosted && (
+                        <a href={`/content/${appByDeal[d.id].id}`} className={styles.applyBtn} style={{ display: "block", textAlign: "center", marginTop: 10 }}>
+                          {t("Ben je geweest? Upload je content")}
+                        </a>
+                      )}
+                    </>
                   ) : gesloten ? (
                     <div className={styles.reqBox}>{t("Deze deal is gesloten en niet meer beschikbaar.")}</div>
                   ) : approved === false ? (
                     <div className={styles.reqBox}>
                       {t("Je profiel moet eerst worden goedgekeurd voordat je een deal kunt aanvragen. Rond je aanmelding af in")} <b>{t("Mijn")}</b>.
+                    </div>
+                  ) : !heeftIban && !isGratisDiner(d.beloningstype, d.bedrag) ? (
+                    // IBAN is alleen nodig bij een betaalde deal (dan word je
+                    // uitbetaald). Bij een gratis diner is er geen uitbetaling,
+                    // dus blokkeer het reageren daar niet op een ontbrekende IBAN.
+                    <div className={`${styles.reqBox} ${styles.reqBoxCrit}`}>
+                      {t("Vul eerst je IBAN in bij je profiel, dan kun je op deals reageren en word je na een deal uitbetaald.")}{" "}
+                      <a href="/instellingen" style={{ color: "var(--gold)", textDecoration: "underline" }}>{t("Naar profiel")}</a>
                     </div>
                   ) : stKey === "err" ? (
                     <div className={styles.reqBox}>{t("Versturen lukte net niet. Ververs en probeer opnieuw.")}</div>
@@ -350,9 +641,29 @@ export default function RestaurantPage() {
                             {t("Je zit nog onder de bereik-eis. Vertel kort waarom je tóch een goede match bent, dan kan het restaurant je alsnog kiezen.")}
                           </div>
                           <textarea
-                            className={styles.pickInput}
+                            className={`${styles.pickInput} ${motivErr ? styles.pickInputErr : ""}`}
                             rows={3}
                             placeholder={t("Bijv. ik heb 1.000 volgers, maar het zijn allemaal echte food-fans uit de buurt.")}
+                            value={motivatie}
+                            onChange={(e) => {
+                              setMotivatie(e.target.value);
+                              if (motivErr) setMotivErr(false);
+                            }}
+                          />
+                          {motivErr && (
+                            <div className={styles.motivHint}>
+                              {t("Typ eerst kort waarom je een goede match bent.")}
+                            </div>
+                          )}
+                        </>
+                      )}
+                      {ok && (
+                        <>
+                          <label className={styles.pickLbl}>{t("Notitie voor het restaurant (optioneel)")}</label>
+                          <textarea
+                            className={styles.pickInput}
+                            rows={2}
+                            placeholder={t("Bijv. ik ben jarig, of ik kom met een grote groep.")}
                             value={motivatie}
                             onChange={(e) => setMotivatie(e.target.value)}
                           />
@@ -398,10 +709,18 @@ export default function RestaurantPage() {
                           (d.brandId && d.bezoekDatum
                             ? false
                             : !pickDate || !pickTime || isPastISO(pickDate)) ||
-                          (!ok && !motivatie.trim()) ||
                           pending === d.id
                         }
-                        onClick={() => apply(d)}
+                        onClick={() => {
+                          // Onder de bereik-eis? Dan is een motivatie verplicht.
+                          // Maak dat zichtbaar met een rood randje i.p.v. de knop
+                          // stil uit te schakelen.
+                          if (!ok && !motivatie.trim()) {
+                            setMotivErr(true);
+                            return;
+                          }
+                          apply(d);
+                        }}
                       >
                         {pending === d.id ? (
                           <Waiting label={t("Versturen")} />
@@ -411,18 +730,57 @@ export default function RestaurantPage() {
                           t("Verstuur aanvraag →")
                         )}
                       </button>
+                      <button
+                        type="button"
+                        className={styles.pickCancel}
+                        onClick={() => { setPickDeal(null); setPickDate(""); setPickTime(""); setMotivatie(""); }}
+                        disabled={pending === d.id}
+                      >
+                        {t("Annuleren")}
+                      </button>
                     </div>
                   ) : (
-                    <button className={styles.applyBtn} onClick={() => { setPickDeal(d.id ?? null); setPickDate(""); setMotivatie(""); }}>
-                      {ok ? t("Ik wil deze deal →") : t("Ik wil deze deal (kort toelichten) →")}
-                    </button>
+                    <>
+                      <button className={styles.applyBtn} onClick={() => { setPickDeal(d.id ?? null); setPickDate(""); setMotivatie(""); }}>
+                        {ok ? t("Ik wil deze deal →") : t("Ik wil deze deal (kort toelichten) →")}
+                      </button>
+                      {canTegen && (
+                        <button type="button" className={styles.pickCancel} onClick={() => setTvDeal(d.id ?? null)}>
+                          {t("Tegenvoorstel doen")}
+                        </button>
+                      )}
+                    </>
                   )}
+                  </>)}
                 </div>
               );
             })}
           </div>
+          {deals.length > MAX_DEALS_INGEKLAPT && !toonAlleDeals && (
+            <button
+              type="button"
+              className={styles.toonMeerDeals}
+              onClick={() => setToonAlleDeals(true)}
+            >
+              {t("Toon meer")} ({deals.length - MAX_DEALS_INGEKLAPT})
+            </button>
+          )}
+          </>
         )}
       </div>
+
+      {tvDeal && (() => {
+        const d = deals.find((x) => x.id === tvDeal);
+        if (!d) return null;
+        return (
+          <TegenvoorstelSheet
+            huidigBedrag={creatorShare(d.bedrag)}
+            bezig={pending === tvDeal}
+            onClose={() => setTvDeal(null)}
+            onSend={(tv) => verstuurTegenvoorstel(d, tv)}
+          />
+        );
+      })()}
 
       {lb && <Lightbox photos={lb.photos} start={lb.start} onClose={() => setLb(null)} />}
     </div>

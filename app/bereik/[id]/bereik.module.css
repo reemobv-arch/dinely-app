@@ -1,15 +1,22 @@
 .wrap { min-height: 100dvh; display: flex; flex-direction: column; }
 .loading { min-height: 100dvh; display: grid; place-items: center; font-family: var(--ff-mono); font-size: 13px; color: var(--muted); }
 
+/* Niet-gevonden: geen doodlopend zwart scherm maar een uitweg. */
+.notFound { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 0 32px; text-align: center; }
+.nfTitle { font-family: var(--ff-display); font-weight: 600; font-size: 22px; color: var(--text); }
+.nfText { font-size: 14px; line-height: 1.5; color: var(--muted); max-width: 320px; margin-bottom: 8px; }
+
 .head {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 14px 18px; padding-top: calc(env(safe-area-inset-top, 0px) + 16px);
+  padding: 14px 18px; padding-top: calc(var(--safe-top) + 16px);
 }
 .back { width: 42px; height: 42px; padding-right: 2px; display: grid; place-items: center; font-size: 30px; color: var(--text); }
 .brand { font-family: var(--ff-display); font-size: 20px; }
 
-.body { flex: 1; padding: 4px 22px 8px; }
-.h1 { font-family: var(--ff-display); font-size: 26px; margin: 6px 0 8px; line-height: 1.15; }
+.body { flex: 1; padding: 4px 22px 28px; }
+/* font-weight 600: dwingt de echte Cormorant Garamond af (die alleen als
+   500/600/700 is geladen). Op 400 viel de kop terug op de dunne Times-serif. */
+.h1 { font-family: var(--ff-display); font-weight: 600; font-size: 25px; margin: 6px 0 8px; line-height: 1.18; }
 .lead { color: var(--muted); font-size: 14px; line-height: 1.5; margin-bottom: 18px; }
 
 .card {
@@ -43,6 +50,37 @@
 
 .fields { display: flex; flex-direction: column; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
+.optioneel { color: var(--muted-2); text-transform: none; letter-spacing: 0; }
+/* iOS rendert een lege date-input veel te hoog en vrijwel onzichtbaar;
+   gelijktrekken met de andere velden en de tekst goed leesbaar maken. */
+.field input[type="date"] {
+  -webkit-appearance: none; appearance: none;
+  min-height: 0; height: 50px;
+  display: flex; align-items: center;
+  color: var(--text);
+}
+.field input[type="date"]:not(:valid)::-webkit-datetime-edit { color: var(--muted-2); }
+
+/* Herkend uit screenshot: compacte bevestiging i.p.v. alle velden tonen. */
+.herkend {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 12px; padding: 12px 14px; border-radius: 14px;
+  background: rgba(119, 190, 155, 0.10); border: 1px solid rgba(119, 190, 155, 0.34);
+}
+.herkendRij { display: flex; align-items: center; gap: 11px; }
+.herkendCheck {
+  flex: none; width: 24px; height: 24px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 12px; color: #0b0c0d;
+  background: var(--good, #77BE9B);
+}
+.herkendBereik { font-family: var(--ff-display); font-weight: 600; font-size: 18px; color: var(--text); line-height: 1.1; }
+.herkendMeta { font-family: var(--ff-mono); font-size: 10.5px; letter-spacing: 0.04em; color: var(--muted); margin-top: 3px; text-transform: capitalize; }
+.corrigeer {
+  flex: none; font-family: var(--ff-mono); font-size: 10.5px; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--gold); background: none; padding: 6px 4px;
+}
+.corrigeer:hover { text-decoration: underline; }
+.herkendHint { font-family: var(--ff-mono); font-size: 12px; color: var(--warn, #E0AE55); line-height: 1.45; margin: 12px 2px 0; }
 .lbl { font-family: var(--ff-mono); font-size: 11px; color: var(--muted); }
 
 .add {
@@ -53,7 +91,7 @@
 
 .footer {
   display: flex; gap: 10px;
-  padding: 14px 22px calc(20px + env(safe-area-inset-bottom));
+  padding: 22px 22px calc(22px + env(safe-area-inset-bottom));
   position: sticky; bottom: 0;
-  background: linear-gradient(180deg, transparent, var(--bg) 34%);
+  background: linear-gradient(180deg, transparent, var(--bg) 46%);
 }

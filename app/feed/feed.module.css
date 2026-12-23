@@ -43,7 +43,7 @@
 /* Restaurant-info bovenin */
 .topbar {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 16px);
+  top: calc(var(--safe-top) + 16px);
   left: 16px;
   right: 16px;
   z-index: 3;
@@ -128,6 +128,17 @@ button.creator:active { transform: scale(0.97); }
   font-family: var(--ff-display);
 }
 .creatorNaam { font-family: var(--ff-display); font-size: 18px; color: #fff; text-shadow: 0 2px 16px rgba(0,0,0,0.6); }
+/* "Gemaakt voor <deal> · <datum>" onder de creator, zodat je ziet bij welke
+   campagne deze content hoort. */
+.dealTag {
+  display: inline-block; margin-top: 10px;
+  font-family: var(--ff-mono); font-size: 11px; letter-spacing: 0.02em;
+  color: rgba(255,255,255,0.82);
+  background: rgba(11,9,6,0.5); border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 100px; padding: 5px 12px; backdrop-filter: blur(6px);
+  text-shadow: 0 1px 8px rgba(0,0,0,0.5);
+}
+.dealTag b { color: var(--gold-2, #E4C67E); font-weight: 600; }
 .caption { color: rgba(255,255,255,0.92); font-size: 14px; line-height: 1.45; margin-top: 8px; max-width: 30ch; text-shadow: 0 1px 10px rgba(0,0,0,0.5); }
 
 .center {

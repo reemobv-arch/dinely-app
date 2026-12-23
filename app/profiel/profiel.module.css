@@ -2,7 +2,7 @@
 
 .head {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 14px 18px; padding-top: calc(env(safe-area-inset-top, 0px) + 16px);
+  padding: 14px 18px; padding-top: calc(var(--safe-top) + 16px);
 }
 .back { width: 42px; height: 42px; padding-right: 2px; display: grid; place-items: center; font-size: 30px; color: var(--text); }
 .brand { font-family: var(--ff-display); font-size: 20px; }
@@ -17,6 +17,12 @@
   color: var(--gold-dim, #71767E);
   margin: 22px 4px 10px;
 }
+/* Gestructureerde bereik/doelgroep-velden (2 kolommen). */
+.bereikGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.bereikField { display: flex; flex-direction: column; gap: 6px; }
+.bereikField span { font-family: var(--ff-mono); font-size: 10.5px; letter-spacing: 0.04em; color: var(--muted); }
+.bereikField:last-child { grid-column: 1 / -1; }
+@media (max-width: 380px) { .bereikGrid { grid-template-columns: 1fr; } }
 
 .card {
   background: linear-gradient(180deg, var(--surface-2), var(--surface));

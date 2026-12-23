@@ -8,6 +8,7 @@ import RegisterSW from "./RegisterSW";
 import DeviceFrame from "./DeviceFrame";
 import InstallPrompt from "./InstallPrompt";
 import NotificationPrompt from "./NotificationPrompt";
+import Heartbeat from "./Heartbeat";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://app.dinely.nl"),
@@ -43,6 +44,7 @@ export default function RootLayout({
             <RefCapture />
             <DeviceFrame>{children}</DeviceFrame>
             <NotificationPrompt />
+            <Heartbeat />
             <SplashGate />
           </LangProvider>
         </AppAuthProvider>

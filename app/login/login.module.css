@@ -1,11 +1,29 @@
 .wrap {
-  justify-content: center;
-  padding: 0 26px 40px;
-  background:
-    radial-gradient(120% 80% at 80% 0%, rgba(200,208,218, 0.10), transparent 55%),
-    var(--bg);
+  padding: 0 26px;
+  /* Eén egale bruintint over het hele scherm (geen verloop, dus geen donkere
+     balk onderaan). */
+  background: #241509;
 }
+/* In het desktop-frame moet de pagina exact zo hoog zijn als het zichtbare
+   toestel (niet 100dvh = vensterhoogte), anders loopt het verloop door onder
+   het frame en ontstaat een donkere balk. */
+@media (min-width: 760px) {
+  .wrap { min-height: 0; height: 100%; }
+}
+
+/* Hoofdinhoud (wordmark + formulier) verticaal gecentreerd. */
+.main { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+
 .top { text-align: center; margin-bottom: 44px; }
+.logo { display: block; width: min(64%, 236px); height: auto; margin: 0 auto; }
+
+/* DY-monogram klein, helemaal onderaan. */
+.footer { text-align: center; padding: 10px 0 calc(env(safe-area-inset-bottom, 0px) + 26px); }
+.mark {
+  display: block; width: 62px; height: auto; margin: 0 auto;
+  opacity: 0.92;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.4));
+}
 .brand { font-family: var(--ff-display); font-size: 44px; letter-spacing: 0.01em; }
 .brand span { color: var(--au); }
 .tag {

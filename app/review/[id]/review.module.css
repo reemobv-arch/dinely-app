@@ -4,7 +4,7 @@
   background: radial-gradient(120% 70% at 80% 0%, rgba(200,208,218,0.10), transparent 55%), var(--bg);
   display: flex; flex-direction: column;
 }
-.head { padding: 16px 20px 8px; padding-top: calc(env(safe-area-inset-top, 0px) + 16px); }
+.head { padding: 16px 20px 8px; padding-top: calc(var(--safe-top) + 16px); }
 .close {
   width: 40px; height: 40px; display: grid; place-items: center; font-size: 17px;
   color: var(--muted); border: 1px solid var(--line-2); border-radius: 50%;

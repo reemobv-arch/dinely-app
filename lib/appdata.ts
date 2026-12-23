@@ -10,9 +10,10 @@ import {
   updateDoc,
   serverTimestamp,
 } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { ref, uploadBytes, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { auth, db, storage, firebaseReady } from "./firebase";
 import { resizeImageFile } from "./resizeImage";
+import { normaliseerVolgers } from "./volgers";
 import { isProfielCompleet } from "./restaurantProfile";
 import type {
   Restaurant,
@@ -23,6 +24,7 @@ import type {
   ContentItem,
   ReferralLink,
   Reservation,
+  Tegenvoorstel,
 } from "./types";
 
 export type NewApplication = {
@@ -36,6 +38,7 @@ export type NewApplication = {
   bezoekDatum: string;
   bezoekTijd?: string; // tijdstip (HH:MM)
   toelichting?: string; // motivatie als de creator (nog) niet aan de bereik-eis voldoet
+  tegenvoorstel?: Tegenvoorstel; // creator doet een tegenbod (ander bedrag of levering)
 };
 
 // Datum en/of tijd van het bezoek wijzigen (na acceptatie). Zet de vlag zodat het
@@ -100,6 +103,32 @@ export async function createApplication(app: NewApplication): Promise<void> {
   }
 }
 
+// Een creator die in de onboarding afvalt op te weinig volgers: we bewaren toch
+// alle ingevulde gegevens (voor de admin, tab "Ontoereikend"). NOOIT zichtbaar
+// voor restaurants/brands (zie firestore.rules: alleen admin leest deze collectie).
+export async function saveOntoereikendeAanmelding(d: {
+  naam: string;
+  email: string;
+  instagram: string;
+  tiktok: string;
+  volgers: number;
+  igVolgers: number;
+  ttVolgers: number;
+  categorie?: string;
+  regio: string;
+  geslacht: "vrouw" | "man" | "";
+  leeftijd?: number;
+  telefoon?: string;
+  foto?: string;
+  statsFoto?: string;
+}): Promise<void> {
+  if (!firebaseReady) return;
+  const uid = auth.currentUser?.uid;
+  // Eén document per creator (op uid); een nieuwe poging overschrijft netjes.
+  const ref = uid ? doc(db, "creatorOntoereikend", uid) : doc(collection(db, "creatorOntoereikend"));
+  await setDoc(ref, { ...d, uid: uid ?? "", bron: "onboarding", createdAt: serverTimestamp() }, { merge: true });
+}
+
 export type NewReview = {
   restaurantId: string;
   naam: string;
@@ -152,6 +181,35 @@ export async function uploadContentFile(file: File): Promise<ContentItem> {
   // Foto's verkleinen; video's ongemoeid laten.
   const data = type === "image" ? await resizeImageFile(file, { maxDim: 1600, quality: 0.85 }) : file;
   await uploadBytes(r, data, data instanceof Blob && data.type ? { contentType: data.type } : undefined);
+  const url = await getDownloadURL(r);
+  return { url, type };
+}
+
+// Resumable variant: begint direct met uploaden en meldt voortgang (0-100).
+// Zo kan de content-pagina al uploaden zodra een bestand gekozen wordt (i.p.v.
+// pas bij 'Plaatsen'), wat het kwetsbare moment bij een app-switch verkleint.
+// Firebase's resumable upload pikt een korte onderbreking bovendien weer op.
+export async function uploadContentFileResumable(
+  file: File,
+  onProgress?: (pct: number) => void
+): Promise<ContentItem> {
+  if (!firebaseReady) throw new Error("firebase-not-ready");
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error("not-signed-in");
+  const type: "image" | "video" = file.type.startsWith("video") ? "video" : "image";
+  const name = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+  const r = ref(storage, `content/${uid}/${name}`);
+  const data = type === "image" ? await resizeImageFile(file, { maxDim: 1600, quality: 0.85 }) : file;
+  const meta = data instanceof Blob && data.type ? { contentType: data.type } : undefined;
+  const task = uploadBytesResumable(r, data, meta);
+  await new Promise<void>((resolve, reject) => {
+    task.on(
+      "state_changed",
+      (snap) => onProgress?.(Math.round((snap.bytesTransferred / snap.totalBytes) * 100)),
+      reject,
+      () => resolve()
+    );
+  });
   const url = await getDownloadURL(r);
   return { url, type };
 }
@@ -331,16 +389,15 @@ export async function createReservation(
     createdAt: serverTimestamp() as unknown as Reservation["createdAt"],
   };
   const ref = await addDoc(collection(db, "reservations"), payload);
-  // Best-effort: het restaurant mailen over de nieuwe reservering.
+  // Best-effort: het restaurant mailen over de nieuwe reservering. Vaste fallback
+  // naar het dashboard-domein zodat de mail ook afgaat als de env-var ontbreekt.
   try {
-    const base = process.env.NEXT_PUBLIC_DASHBOARD_URL;
-    if (base) {
-      void fetch(`${base}/api/notify-reservation`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reservationId: ref.id }),
-      }).catch(() => {});
-    }
+    const base = process.env.NEXT_PUBLIC_DASHBOARD_URL || "https://business.dinely.nl";
+    void fetch(`${base}/api/notify-reservation`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reservationId: ref.id }),
+    }).catch(() => {});
   } catch {
     /* mail is bijzaak, nooit de reservering blokkeren */
   }
@@ -351,24 +408,25 @@ export async function createReservation(
 
 export type PublicRestaurant = Restaurant & { id: string };
 
+// Leest de PUBLIEKE spiegel `restaurantProfiles` (alleen veilige profielvelden).
+// Het account-document `restaurants` (met e-mail/IBAN/Mollie) is afgeschermd en
+// wordt door de app niet meer gelezen. Verwijderde restaurants hebben geen
+// publiek profiel meer, dus die verschijnen vanzelf niet.
 export async function listRestaurants(): Promise<PublicRestaurant[]> {
   if (!firebaseReady) return [];
-  const snap = await getDocs(collection(db, "restaurants"));
+  const snap = await getDocs(collection(db, "restaurantProfiles"));
   // Alleen restaurants met een afgemaakt profiel verschijnen in de app en op de
   // kaart. Zo staan half-ingevulde accounts er niet tussen.
   return snap.docs
     .map((d) => ({ id: d.id, ...(d.data() as Restaurant) }))
-    // Verwijderde (geanonimiseerde) accounts niet tonen in de app of op de kaart.
-    .filter((r) => !(r as { verwijderd?: boolean }).verwijderd && isProfielCompleet(r));
+    .filter((r) => isProfielCompleet(r));
 }
 
 export async function getRestaurantById(id: string): Promise<PublicRestaurant | null> {
   if (!firebaseReady) return null;
-  const snap = await getDoc(doc(db, "restaurants", id));
-  if (!snap.exists()) return null;
-  const data = snap.data() as Restaurant & { verwijderd?: boolean };
-  if (data.verwijderd) return null; // verwijderd account -> niet meer bereikbaar
-  return { id, ...data };
+  const snap = await getDoc(doc(db, "restaurantProfiles", id));
+  if (!snap.exists()) return null; // geen publiek profiel (onbekend of verwijderd)
+  return { id, ...(snap.data() as Restaurant) };
 }
 
 export async function listAllDeals(): Promise<Deal[]> {
@@ -381,6 +439,14 @@ export async function listDealsFor(id: string): Promise<Deal[]> {
   if (!firebaseReady) return [];
   const snap = await getDocs(query(collection(db, "deals"), where("owner", "==", id)));
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Deal) }));
+}
+
+// Eén deal ophalen (voor de brand-deal-detailpagina /bd/[id]).
+export async function getDealById(id: string): Promise<Deal | null> {
+  if (!firebaseReady || !id) return null;
+  const snap = await getDoc(doc(db, "deals", id));
+  if (!snap.exists()) return null;
+  return { id, ...(snap.data() as Deal) };
 }
 
 export async function listReviewsFor(id: string): Promise<Review[]> {
@@ -421,12 +487,26 @@ export async function saveCreator(p: {
   foto?: string;
   statsFoto?: string;
   categorie?: string;
+  // Gestructureerde bereik/doelgroep-data (zichtbaar voor restaurants).
+  gemBereik?: number;
+  gemViews?: number;
+  engagementPct?: string;
+  doelLeeftijd?: string;
+  doelMV?: string;
+  topLocaties?: string;
+  bereikGecontroleerd?: string;
 }): Promise<void> {
   if (!firebaseReady) return;
   const uid = auth.currentUser?.uid;
   if (!uid) return;
   // Foto is verplicht: zonder foto maken/updaten we geen creatorprofiel.
   if (!p.foto) throw new Error("foto-verplicht");
+
+  // Volgers zijn altijd hele getallen. Hier centraal normaliseren zodat geen
+  // enkel pad (ook niet een oude, in de PWA gecachete client die nog een
+  // kommagetal doorstuurt) ooit een decimaal volgersaantal kan opslaan.
+  const genorm = normaliseerVolgers(p.igVolgers, p.ttVolgers, p.volgers);
+  p = { ...p, igVolgers: genorm.ig, ttVolgers: genorm.tt, volgers: genorm.volgers };
   const r = doc(db, "creators", uid);
   const snap = await getDoc(r);
   const isNew = !snap.exists();
@@ -454,6 +534,14 @@ export async function saveCreator(p: {
   if (p.statsFoto) pub.statsFoto = p.statsFoto;
   if (p.categorie) pub.categorie = p.categorie;
   if (typeof p.leeftijd === "number") pub.leeftijd = p.leeftijd;
+  // Bereik/doelgroep meenemen naar de publieke directory (voor restaurants).
+  if (typeof p.gemBereik === "number") pub.gemBereik = p.gemBereik;
+  if (typeof p.gemViews === "number") pub.gemViews = p.gemViews;
+  if (p.engagementPct) pub.engagementPct = p.engagementPct;
+  if (p.doelLeeftijd) pub.doelLeeftijd = p.doelLeeftijd;
+  if (p.doelMV) pub.doelMV = p.doelMV;
+  if (p.topLocaties) pub.topLocaties = p.topLocaties;
+  if (p.bereikGecontroleerd) pub.bereikGecontroleerd = p.bereikGecontroleerd;
   if (isNew) {
     pub.status = "pending";
     pub.createdAt = serverTimestamp();
@@ -570,14 +658,16 @@ export async function respondAmbassadeurInvite(
   }
 }
 
-export async function getMyCreator(
-  uid: string
-): Promise<{ status?: string; regio?: string; iban?: string; ibanNaam?: string; punten?: number } | null> {
+type MyCreator = {
+  status?: string; regio?: string; iban?: string; ibanNaam?: string;
+  punten?: number; bonuspunten?: number; samenwerkingen?: number;
+  gemBereik?: number; gemViews?: number; engagementPct?: string;
+  doelLeeftijd?: string; doelMV?: string; topLocaties?: string; bereikGecontroleerd?: string;
+};
+export async function getMyCreator(uid: string): Promise<MyCreator | null> {
   if (!firebaseReady || !uid) return null;
   const snap = await getDoc(doc(db, "creators", uid));
-  return snap.exists()
-    ? (snap.data() as { status?: string; regio?: string; iban?: string; ibanNaam?: string; punten?: number })
-    : null;
+  return snap.exists() ? (snap.data() as MyCreator) : null;
 }
 
 export async function updateMyPayout(iban: string, ibanNaam: string): Promise<void> {
@@ -626,6 +716,18 @@ export async function getCreatorProfile(uid: string): Promise<PublicCreator | nu
   if (!firebaseReady || !uid) return null;
   const snap = await getDoc(doc(db, "creatorProfiles", uid));
   return snap.exists() ? ({ uid, ...(snap.data() as Omit<PublicCreator, "uid">) }) : null;
+}
+
+// Heartbeat: markeert de creator als "nu actief" op z'n publieke profiel. De app
+// roept dit periodiek aan terwijl 'ie zichtbaar vooraan staat. Best-effort: een
+// mislukte schrijf mag nooit de app blokkeren.
+export async function touchCreatorActive(uid: string): Promise<void> {
+  if (!firebaseReady || !uid) return;
+  try {
+    await setDoc(doc(db, "creatorProfiles", uid), { lastActiveAt: serverTimestamp() }, { merge: true });
+  } catch {
+    /* heartbeat is bijzaak */
+  }
 }
 
 export async function listAllContent(): Promise<Content[]> {

@@ -8,7 +8,12 @@ type BIPEvent = Event & {
   userChoice: Promise<{ outcome: string }>;
 };
 
-const DISMISS_KEY = "dinely:install-dismissed";
+// v2: slaat een tijdstempel op i.p.v. een permanente vlag, zodat de prompt na
+// een tijdje weer verschijnt als iemand 'm wegklikte maar nog niet installeerde.
+// De nieuwe sleutel zorgt dat oude (permanente) vlaggen genegeerd worden.
+const DISMISS_KEY = "dinely:install-dismissed-v2";
+const SESSION_KEY = "dinely:install-shown"; // 1x per sessie tonen, niet bij elke navigatie
+const HERHAAL_NA_MS = 24 * 60 * 60 * 1000; // na wegklikken 1 dag rust, daarna weer
 
 // Pop-up (modal) die helpt de app op het beginscherm te zetten. Verschijnt gecentreerd
 // met een donkere waas over het hele scherm, alleen als de app nog niet is geïnstalleerd.
@@ -23,9 +28,15 @@ export default function InstallPrompt() {
     const nav = navigator as Navigator & { standalone?: boolean };
     const standalone =
       window.matchMedia("(display-mode: standalone)").matches || nav.standalone === true;
+    // Al als app op het beginscherm (standalone)? Dan nooit tonen.
     if (standalone) return;
     try {
-      if (localStorage.getItem(DISMISS_KEY)) return;
+      // Deze sessie al getoond -> niet opnieuw bij elke navigatie.
+      if (sessionStorage.getItem(SESSION_KEY)) return;
+      // Recent weggeklikt -> even rust (daarna verschijnt 'ie weer zolang je
+      // de app niet op je beginscherm hebt staan).
+      const ts = Number(localStorage.getItem(DISMISS_KEY) || 0);
+      if (ts && Date.now() - ts < HERHAAL_NA_MS) return;
     } catch {
       /* geen storage */
     }
@@ -36,7 +47,14 @@ export default function InstallPrompt() {
       setDeferred(e as BIPEvent);
     };
     window.addEventListener("beforeinstallprompt", handler);
-    const timer = setTimeout(() => setShow(true), 1200);
+    const timer = setTimeout(() => {
+      setShow(true);
+      try {
+        sessionStorage.setItem(SESSION_KEY, "1");
+      } catch {
+        /* negeer */
+      }
+    }, 1200);
     return () => {
       window.removeEventListener("beforeinstallprompt", handler);
       clearTimeout(timer);
@@ -46,7 +64,7 @@ export default function InstallPrompt() {
   function dismiss() {
     setShow(false);
     try {
-      localStorage.setItem(DISMISS_KEY, "1");
+      localStorage.setItem(DISMISS_KEY, String(Date.now()));
     } catch {
       /* negeer */
     }
@@ -119,6 +137,9 @@ export default function InstallPrompt() {
           padding: "26px 24px 24px",
           textAlign: "center",
           position: "relative",
+          // 15% hoger dan gecentreerd, zodat de uitleg leesbaar blijft wanneer
+          // de iOS-deelsheet van onderaf omhoogkomt.
+          transform: "translateY(-15vh)",
         }}
       >
         <button
@@ -169,14 +190,18 @@ export default function InstallPrompt() {
             </div>
             <div style={stepBox}>
               <div>
-                {t("1. Tik onderin op het")} <b>{t("Deel")}</b>{t("-icoon")}{" "}
-                <span aria-hidden style={{ color: "var(--gold,#B9C0C9)" }}>⬆︎</span>
+                {t("1. Tik rechtsonderin op")} <b>...</b>
               </div>
               <div>
-                {t("2. Kies")} <b>{t("Zet op beginscherm")}</b>
+                {t("2. Tik op")} <b>{t("Deel")}</b>{" "}
+                <ShareIosIcon />
               </div>
               <div>
-                {t("3. Tik op")} <b>{t("Voeg toe")}</b>
+                {t("3. Tik op")} <b>{t("Toon meer")}</b>{" "}
+                <ShowMoreIcon />
+              </div>
+              <div>
+                {t("4. Kies")} <b>{t("Zet op beginscherm")}</b>
               </div>
             </div>
             <BackLink onClick={() => setChoice(null)} />
@@ -263,6 +288,49 @@ function BackLink({ onClick }: { onClick: () => void }) {
     <button onClick={onClick} style={{ marginTop: 16, fontSize: 13, color: "var(--muted-2,#867b6c)" }}>
       ‹ {t("Ander toestel")}
     </button>
+  );
+}
+
+// Het echte iOS-deel-icoon: een vierkantje met een pijl die er bovenuit komt
+// (niet alleen een pijltje), zoals in de Safari-werkbalk.
+function ShareIosIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="var(--gold,#B9C0C9)"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      style={{ verticalAlign: "-3px", margin: "0 1px" }}
+    >
+      <path d="M12 15V3" />
+      <path d="M8 7l4-4 4 4" />
+      <path d="M8 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2" />
+    </svg>
+  );
+}
+
+// "Toon meer"-icoon in de iOS-sheet: een chevron naar beneden (uitklappen).
+function ShowMoreIcon({ size = 15 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="var(--gold,#B9C0C9)"
+      strokeWidth={2.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      style={{ verticalAlign: "-2px", margin: "0 1px" }}
+    >
+      <path d="M6 9l6 6 6-6" />
+    </svg>
   );
 }
 

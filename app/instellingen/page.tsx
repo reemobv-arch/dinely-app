@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/lib/appauth";
@@ -20,8 +20,25 @@ export default function InstellingenPage() {
   const [prefs, setPrefs] = useState<PushPrefs>(DEFAULT_PREFS);
   const [iban, setIban] = useState("");
   const [ibanNaam, setIbanNaam] = useState("");
+  const [ibanEdit, setIbanEdit] = useState(false); // gemaskeerd tonen tenzij je wijzigt
   const [fotoBusy, setFotoBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const ibanInputRef = useRef<HTMLInputElement>(null);
+  const ibanNaamInputRef = useRef<HTMLInputElement>(null);
+
+  // Klik op een ontbrekend veld in de checklist: scroll naar het invoerveld en
+  // focus het. Voor IBAN zetten we eerst de bewerkmodus aan zodat het invoerveld
+  // in de DOM staat; daarna (na de re-render) scrollen en focussen we.
+  function goToField(gap: "iban" | "ibanNaam") {
+    if (gap === "iban") setIbanEdit(true);
+    const ref = gap === "iban" ? ibanInputRef : ibanNaamInputRef;
+    setTimeout(() => {
+      const el = ref.current;
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.focus({ preventScroll: true });
+    }, 60);
+  }
 
   async function changeFoto(file: File) {
     setFotoBusy(true);
@@ -215,7 +232,13 @@ export default function InstellingenPage() {
                       {t(GAP_LABEL[g])} <span className={styles.todoGo}>{t("Invullen")} ›</span>
                     </Link>
                   ) : (
-                    t(GAP_LABEL[g])
+                    <button
+                      type="button"
+                      className={`${styles.todoLink} ${styles.todoBtn}`}
+                      onClick={() => goToField(g)}
+                    >
+                      {t(GAP_LABEL[g])} <span className={styles.todoGo}>{t("Invullen")} ›</span>
+                    </button>
                   )}
                 </li>
               ))}
@@ -252,21 +275,32 @@ export default function InstellingenPage() {
             <label className={styles.editLbl}>
               IBAN {mist("iban") && <span className={styles.needTag}>{t("Nog invullen")}</span>}
             </label>
-            <input
-              className={styles.editInput}
-              value={iban}
-              onChange={(e) => setIban(e.target.value)}
-              onBlur={saveIban}
-              placeholder="NL00 BANK 0000 0000 00"
-              autoCapitalize="characters"
-              spellCheck={false}
-            />
+            {iban && !ibanEdit ? (
+              <div className={styles.maskedRow}>
+                <span className={styles.maskedVal}>•••• {iban.replace(/\s+/g, "").slice(-4)}</span>
+                <button type="button" className={styles.revealBtn} onClick={() => setIbanEdit(true)}>
+                  {t("Wijzigen")}
+                </button>
+              </div>
+            ) : (
+              <input
+                ref={ibanInputRef}
+                className={styles.editInput}
+                value={iban}
+                onChange={(e) => setIban(e.target.value)}
+                onBlur={() => { saveIban(); if (iban.trim()) setIbanEdit(false); }}
+                placeholder="NL00 BANK 0000 0000 00"
+                autoCapitalize="characters"
+                spellCheck={false}
+              />
+            )}
           </div>
           <div className={`${styles.rowEdit} ${mist("ibanNaam") ? styles.rowNeed : ""}`}>
             <label className={styles.editLbl}>
               {t("Rekeninghouder")} {mist("ibanNaam") && <span className={styles.needTag}>{t("Nog invullen")}</span>}
             </label>
             <input
+              ref={ibanNaamInputRef}
               className={styles.editInput}
               value={ibanNaam}
               onChange={(e) => setIbanNaam(e.target.value)}

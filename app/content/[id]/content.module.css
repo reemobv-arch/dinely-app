@@ -3,7 +3,7 @@
   width: 100%; max-width: 460px; z-index: 60; background: var(--bg);
   display: flex; flex-direction: column;
 }
-.head { display: flex; align-items: center; gap: 14px; padding: 16px 20px 8px; padding-top: calc(env(safe-area-inset-top, 0px) + 16px); }
+.head { display: flex; align-items: center; gap: 14px; padding: 16px 20px 8px; padding-top: calc(var(--safe-top) + 16px); }
 .close {
   width: 40px; height: 40px; display: grid; place-items: center; font-size: 17px;
   color: var(--muted); border: 1px solid var(--line-2); border-radius: 50%;
@@ -83,4 +83,44 @@
   color: var(--text);
   font-size: 15px;
   outline: none;
+}
+.inp:focus { border-color: var(--gold-dim); }
+
+/* Per-media items: tegel + eigen food/sfeer-keuze + eigen beschrijving. */
+.items { display: flex; flex-direction: column; gap: 14px; margin: 8px 0 16px; }
+.item {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+  padding: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.item .thumb { width: 92px; height: 92px; flex: none; aspect-ratio: auto; }
+.upOverlay {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: rgba(11, 9, 6, 0.55); color: #fff;
+  font-family: var(--ff-mono); font-size: 13px; font-weight: 700;
+}
+.upState {
+  position: absolute; bottom: 7px; right: 7px; font-family: var(--ff-mono); font-size: 9px;
+  letter-spacing: 0.06em; background: rgba(11, 9, 6, 0.72); padding: 3px 7px; border-radius: 100px;
+}
+.itemCtrl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
+.soortMini {
+  flex: 1;
+  border: 1px solid var(--line-2);
+  background: var(--bg-2, #141618);
+  border-radius: 10px;
+  padding: 9px 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  transition: 0.16s;
+}
+.soortMini.soortOn {
+  border-color: var(--gold, #B9C0C9);
+  color: var(--gold, #B9C0C9);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
 }

@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useApp } from "@/lib/appauth";
-import { getMyCreator } from "@/lib/appdata";
+import { getMyCreator, listMyApplications, listAllDeals } from "@/lib/appdata";
+import { dealTab } from "@/lib/dealVoortgang";
 import { useT } from "@/lib/i18n";
 import Splash from "../Splash";
 import styles from "./start.module.css";
@@ -30,7 +31,25 @@ export default function StartPage() {
       try {
         const c = await getMyCreator(uid);
         if (!actief) return;
-        if (c && c.status === "approved") return router.replace("/discover");
+        if (c && c.status === "approved") {
+          // Heeft de creator een lopende deal (geaccepteerd en nog niet afgerond)?
+          // Dan landt 'ie op Mijn deals (opent op de lopend-tab, lopende bovenaan).
+          // Zo niet: nieuwe deals ontdekken op Ontdek.
+          try {
+            const [apps, allDeals] = await Promise.all([
+              listMyApplications(uid),
+              listAllDeals(),
+            ]);
+            const dealById = new Map(allDeals.map((dl) => [dl.id, dl]));
+            const heeftLopende = apps.some(
+              (a) => dealTab(a, dealById.get(a.dealId)?.beloningstype === "betaald") === "lopend"
+            );
+            if (!actief) return;
+            return router.replace(heeftLopende ? "/mijn-deals" : "/discover");
+          } catch {
+            return router.replace("/discover");
+          }
+        }
         if (c) return router.replace("/wachten");
       } catch {
         /* offline: laat het welkomstscherm zien */

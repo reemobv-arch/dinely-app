@@ -178,8 +178,10 @@ export default function LoginPage() {
 
   return (
     <div className={`screen ${styles.wrap}`}>
+      <div className={styles.main}>
       <div className={styles.top}>
-        <div className={styles.brand}>Dine<span>ly</span></div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/wordmark-white.png" alt="Dinely" className={styles.logo} />
         <div className={styles.tag}>{t("Verdien met deals bij restaurants")}</div>
       </div>
 
@@ -244,6 +246,13 @@ export default function LoginPage() {
           </button>
         </form>
       )}
+      </div>
+
+      {/* DY-monogram helemaal onderin, klein. */}
+      <div className={styles.footer}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brandmark-gold.png" alt="" aria-hidden className={styles.mark} />
+      </div>
 
       {/* Onzichtbare reCAPTCHA voor de sms-verificatie. */}
       <div id="recaptcha-container" />

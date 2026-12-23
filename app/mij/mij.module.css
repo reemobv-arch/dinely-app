@@ -1,12 +1,11 @@
 .wrap {
   min-height: 100dvh; padding: 0 18px calc(90px + env(safe-area-inset-bottom));
-  background:
-    linear-gradient(180deg, rgba(11,9,6,0.82) 0%, rgba(11,9,6,0.93) 42%, var(--bg) 78%),
-    url("/demo/4.jpg");
-  background-size: cover; background-position: center top; background-attachment: fixed;
+  /* Effen donkere achtergrond op functionele schermen (rustiger, professioneler,
+     beter leesbaar). Fotografie hoort op ontdek/feed/restaurant, niet hier. */
+  background: var(--bg);
 }
-.head { padding: 18px 4px 10px; padding-top: calc(env(safe-area-inset-top, 0px) + 16px); }
-.title { font-family: var(--ff-display); font-size: 32px; }
+.head { padding: 18px 4px 10px; padding-top: calc(var(--safe-top) + 16px); }
+.title { font-family: var(--ff-mono); font-size: 29px; letter-spacing: -0.01em; }
 
 .card {
   display: flex; align-items: center; gap: 15px;
@@ -19,10 +18,10 @@
   display: grid; place-items: center; font-family: var(--ff-display); font-size: 24px;
   color: var(--gold); border: 1px solid var(--gold-dim); background-color: var(--bg-2);
   background-size: cover; background-position: center;
-  box-shadow: 0 0 0 3px rgba(200,208,218, 0.1);
+  box-shadow: 0 0 0 3px rgba(194,169,120, 0.14);
 }
 .pInfo { flex: 1; min-width: 0; }
-.pName { font-family: var(--ff-display); font-size: 20px; }
+.pName { font-family: var(--ff-mono); font-size: 17px; letter-spacing: -0.01em; }
 .pMeta { font-family: var(--ff-mono); font-size: 11px; color: var(--muted); margin-top: 3px; }
 .edit {
   flex: none; font-family: var(--ff-mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
@@ -94,12 +93,27 @@
 .stat {
   background: linear-gradient(180deg, var(--surface-2), var(--surface)); border: 1px solid var(--line); border-radius: 12px;
   padding: 12px 6px; text-align: center;
+  /* De tegels zijn nu klikbare knoppen: reset de standaard-knopstijl. */
+  width: 100%; cursor: pointer; appearance: none; -webkit-appearance: none;
+  font-family: inherit; color: inherit; transition: border-color 0.15s, transform 0.12s;
 }
+.stat:hover { border-color: var(--gold-dim, #71767E); }
+.stat:active { transform: scale(0.97); }
 .stat b { display: block; font-family: var(--ff-display); font-size: 20px; color: var(--gold); line-height: 1; }
 .stat span {
   display: block; margin-top: 6px; font-family: var(--ff-mono); font-size: 8.5px;
   letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2);
 }
+
+/* Rustige variant (Mijn deals): de all-time cijfers zijn secundair — de filters
+   tonen de tellingen al en de actie per deal leidt. Gedempt, plat, kleiner. */
+.statsQuiet .stat {
+  background: none; border-color: var(--line); padding: 9px 6px;
+  cursor: default;
+}
+.statsQuiet .stat:hover { border-color: var(--line); }
+.statsQuiet .stat:active { transform: none; }
+.statsQuiet .stat b { color: var(--muted); font-size: 16px; }
 
 /* Deel-link onder een geaccepteerde deal */
 .dealWrap {
@@ -238,8 +252,10 @@
 .dealTabOn { color: #20180a; background: linear-gradient(180deg, var(--gold-2, #EDF1F5), var(--gold, #B9C0C9)); border-color: transparent; font-weight: 600; }
 
 .dealCard2 {
-  background: linear-gradient(180deg, var(--surface-2), var(--surface));
-  border: 1px solid var(--line); border-radius: 18px; padding: 14px; margin-bottom: 12px;
+  background: linear-gradient(158deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 50%, rgba(255,255,255,.018));
+  -webkit-backdrop-filter: blur(26px) saturate(165%); backdrop-filter: blur(26px) saturate(165%);
+  border: 1px solid rgba(236,240,245,.22); border-radius: 18px; padding: 14px; margin-bottom: 12px;
+  box-shadow: inset 0 1.5px 0 rgba(255,255,255,.40), inset 0 0 34px rgba(255,255,255,.05), 0 18px 44px -22px rgba(0,0,0,.65);
 }
 .dc2Head { display: flex; align-items: flex-start; gap: 12px; }
 .dc2Cover {
@@ -250,6 +266,7 @@
 .dc2Info { flex: 1; min-width: 0; }
 .dc2Title { font-family: var(--ff-display, serif); font-size: 17px; color: var(--text); line-height: 1.15; }
 .dc2Rest { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.dc2Visit { font-size: 12.5px; color: var(--au-2, #e4c67e); margin-top: 3px; font-weight: 600; }
 .dc2Pill {
   display: inline-block; margin-top: 7px; font-family: var(--ff-mono); font-size: 10px; letter-spacing: 0.05em;
   padding: 4px 10px; border-radius: 100px; border: 1px solid var(--line-2); color: var(--muted);
@@ -259,7 +276,20 @@
 .fase_gewijzigd { color: #e6b980; background: rgba(200,140,60,0.12); border-color: rgba(200,140,60,0.4); }
 .fase_klaar { color: #7fd18b; background: rgba(70,165,90,0.12); border-color: rgba(70,165,90,0.4); }
 .fase_aangevraagd { color: var(--muted); }
-.dc2Reward { flex: none; font-family: var(--ff-display, serif); font-size: 16px; color: var(--gold, #EDF1F5); }
+.dc2Reward { flex: none; font-family: var(--ff-body); font-size: 17px; font-weight: 700; color: var(--gold, #EDF1F5); }
+.dc2Chev { flex: none; align-self: center; color: var(--muted-2); font-size: 12px; }
+
+/* Primaire actie voorop op de ingeklapte kaart: één duidelijke knop ("wat moet
+   ik nu?"), gouden hairline zodat hij eruit springt zonder te schreeuwen. */
+.dc2Act {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  margin-top: 12px; padding: 12px 16px; border-radius: 100px;
+  font-family: var(--ff-mono); font-size: 11.5px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--au-2, #E4C67E); border: 1px solid rgba(201,162,75,0.5);
+  background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.03));
+  box-shadow: 0 1px 0 rgba(255,248,235,0.16) inset;
+}
+.dc2Act:active { transform: scale(0.99); }
 
 .stepper { display: flex; gap: 5px; margin: 14px 0 2px; }
 .step { flex: 1; height: 4px; border-radius: 100px; background: var(--line-2); }
@@ -281,21 +311,80 @@
 .dateSave:disabled { opacity: 0.5; }
 .dateCancel { font-size: 13px; color: var(--muted); background: none; border: none; cursor: pointer; }
 
-/* Tijdlijn (6 stappen) in de dealkaart */
-.timeline { display: flex; align-items: center; margin: 16px 2px 8px; }
-.tlStep { flex: 1; display: flex; align-items: center; }
-.tlStep:first-child { flex: 0 0 auto; }
-.tlLine { flex: 1; height: 2px; background: var(--line-2); }
-.tlLineOn { background: linear-gradient(90deg, var(--gold-2, #EDF1F5), var(--gold, #B9C0C9)); }
+/* Tijdlijn (6 stappen) in de dealkaart: horizontale stepper in NS-stijl.
+   Elke stap is een kolom (bolletje + label); de verbindingslijn loopt via
+   ::before op ooghoogte van de bolletjes naar de vorige stap. */
+/* Volgende stap bovenaan + inklapbare voortgang (rustiger dan de hele tijdlijn). */
+.volgende {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 14px 0 8px; padding: 10px 12px;
+  border: 1px solid var(--glass-brd, rgba(255,255,255,.1)); border-radius: 12px;
+  background: rgba(201,162,75,0.06);
+}
+.volgendeLbl {
+  font-family: var(--ff-mono); font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--muted-2); flex: none;
+}
+.volgendeTxt { font-family: var(--ff-body); font-weight: 600; font-size: 13.5px; color: var(--gold-2, #E4C67E); }
+.vpToggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--ff-mono); font-size: 11px; letter-spacing: 0.04em; color: var(--muted);
+  background: none; border: none; padding: 4px 0 2px; cursor: pointer;
+}
+.vpToggle:hover { color: var(--text); }
+.vpChev { font-size: 9px; }
+
+.timeline { display: flex; align-items: flex-start; margin: 12px 0 6px; }
+.tlStep {
+  flex: 1 1 0; min-width: 0; position: relative;
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+}
+/* verbindingslijn naar de vorige stap (niet op de eerste) */
+.tlStep::before {
+  content: ""; position: absolute; top: 11px; left: -50%; width: 100%; height: 2px;
+  background: var(--line-2); z-index: 0;
+}
+.tlStep:first-child::before { display: none; }
+.tlStepDone::before, .tlStepNow::before {
+  background: linear-gradient(90deg, var(--au-2, #e4c67e), var(--au, #c9a24b));
+}
 .tlDot {
+  position: relative; z-index: 1;
   flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
   border: 2px solid var(--line-2); background: var(--surface); color: var(--muted-2);
-  font-size: 11px; line-height: 1;
+  font-size: 11px; font-weight: 700; line-height: 1;
 }
-.tlDotDone { background: linear-gradient(180deg, var(--gold-2, #EDF1F5), var(--gold, #B9C0C9)); color: #20180a; border-color: transparent; }
-.tlDotNow { border-color: var(--gold, #B9C0C9); color: var(--gold, #EDF1F5); box-shadow: 0 0 0 4px rgba(200,208,218, 0.18); }
-.tlCaption { font-family: var(--ff-mono); font-size: 12px; color: var(--gold, #EDF1F5); letter-spacing: 0.02em; }
+.tlStepDone .tlDot {
+  background: linear-gradient(180deg, var(--au-2, #e4c67e), var(--au, #c9a24b));
+  color: #20180a; border-color: transparent;
+}
+/* Huidige stap: gouden ring met kleine gouden dot in het midden (NS-stijl). */
+.tlStepNow .tlDot {
+  border-color: var(--au-2, #e4c67e); color: var(--au-2, #e4c67e);
+  font-size: 8px;
+  box-shadow: 0 0 0 4px rgba(201,162,75, 0.18);
+}
+.tlLabel {
+  font-size: 9.5px; line-height: 1.15; text-align: center; color: var(--muted-2);
+  letter-spacing: 0.01em; max-width: 100%;
+}
+.tlStepDone .tlLabel { color: var(--muted); }
+.tlStepNow .tlLabel { color: var(--au-2, #e4c67e); font-weight: 700; }
 .tlHint { font-size: 12.5px; line-height: 1.5; color: var(--muted); background: rgba(255,255,255,0.02); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; margin-bottom: 10px; }
+
+/* Uitbetaal-paneel: Dinely stelt de vergoeding vooraf veilig (escrow). */
+.payoutBox {
+  border: 1px solid rgba(158,220,187,0.32);
+  background: linear-gradient(180deg, rgba(119,190,155,0.08), rgba(119,190,155,0.03));
+  border-radius: 14px; padding: 13px 14px; margin-bottom: 10px;
+}
+.payoutTitle { font-family: var(--ff-body); font-weight: 700; font-size: 14.5px; color: var(--good, #9EDCBB); margin-bottom: 9px; }
+.payoutRow {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  font-size: 12.5px; color: var(--muted); padding: 4px 0;
+}
+.payoutRow b { color: var(--text); font-weight: 600; font-family: var(--ff-mono); }
+.payoutSub { font-size: 11.5px; line-height: 1.5; color: var(--muted-2); margin-top: 8px; }
 .tlHint b { color: var(--text); }
 
 /* Deel-kaart: nodig een creator uit (15 punten) */
@@ -320,3 +409,127 @@
   flex: none; font-size: 12.5px; font-weight: 600; white-space: nowrap;
   color: #0b3d2e; background: #25D366; border-radius: 100px; padding: 9px 13px;
 }
+
+/* ============ Mijn-hub (redesign) + sub-schermen ============ */
+
+/* Sub-scherm header met terugknop */
+.subHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 18px; padding-top: calc(var(--safe-top) + 14px); }
+.subTitle { font-family: var(--ff-display); font-size: 26px; color: var(--text); }
+.backBtn {
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  font-size: 26px; line-height: 1; color: var(--text); text-decoration: none;
+  background: rgba(255,255,255,.05); border: 1px solid var(--glass-brd);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16);
+}
+
+/* Glas-profielkaart */
+.profCard {
+  display: flex; align-items: center; gap: 14px; padding: 16px; margin-bottom: 14px; border-radius: 20px;
+  background: linear-gradient(155deg, rgba(255,255,255,.11), rgba(255,255,255,.04) 55%, rgba(255,255,255,.016));
+  -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid var(--glass-brd);
+  box-shadow: inset 0 1px 0 var(--glass-brd-hi), 0 18px 42px -22px rgba(0,0,0,.7);
+}
+
+/* Niveau-strip (glas, klikbaar) */
+.tierBar {
+  display: flex; align-items: center; gap: 12px; padding: 14px 16px; margin-bottom: 16px; border-radius: 18px; text-decoration: none; color: var(--text);
+  background: linear-gradient(155deg, rgba(255,255,255,.10), rgba(255,255,255,.03) 60%, rgba(255,255,255,.012));
+  -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--glass-brd); box-shadow: inset 0 1px 0 var(--glass-brd-hi), 0 16px 38px -22px rgba(0,0,0,.65);
+}
+.tierBarStar { font-size: 20px; color: var(--au-2); }
+.tierBarInfo { flex: 1; min-width: 0; }
+.tierBarRow { display: flex; justify-content: space-between; align-items: baseline; }
+.tierBarRow b { font-size: 15px; }
+.tierBarRow span { font-size: 11.5px; color: var(--muted-2); }
+.tierBarTrack { display: block; height: 6px; border-radius: 100px; background: rgba(255,255,255,.10); margin-top: 8px; overflow: hidden; }
+.tierBarFill { display: block; height: 100%; border-radius: 100px; background: linear-gradient(90deg, var(--au-2), var(--au)); }
+
+.secLbl { font-family: var(--ff-mono); font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted-2); margin: 18px 4px 10px; }
+
+/* Snel-naar menu: open op de achtergrond met serif-labels en dunne
+   scheidingslijntjes (geen kaart, geen icoon-rondjes) voor een rustige,
+   editorial "menukaart"-look. */
+.menuList { display: flex; flex-direction: column; margin-top: 2px; }
+.row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding: 16px 6px; text-decoration: none; color: var(--text);
+  border-bottom: 1px solid rgba(58, 38, 22, .7); transition: opacity .15s;
+}
+.row:last-child { border-bottom: 0; }
+.row:active { opacity: .6; }
+.rowLbl { min-width: 0; font-family: var(--ff-mono); font-size: 15px; letter-spacing: -0.01em; display: inline-flex; align-items: center; gap: 8px; }
+.rowRight { flex: none; display: inline-flex; align-items: baseline; gap: 12px; }
+.rowVal { font-size: 12px; letter-spacing: .04em; color: var(--au-2); white-space: nowrap; }
+.rowChev { color: var(--gold-dim); font-size: 15px; line-height: 1; transform: translateY(1px); }
+
+/* Tegels-grid */
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tile {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 12px; min-height: 108px; padding: 16px 15px; border-radius: 20px; text-decoration: none; color: var(--text);
+  background: linear-gradient(155deg, rgba(255,255,255,.10), rgba(255,255,255,.035) 55%, rgba(255,255,255,.015));
+  -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--glass-brd); box-shadow: inset 0 1px 0 var(--glass-brd-hi), 0 16px 38px -22px rgba(0,0,0,.65);
+  transition: transform .12s, border-color .15s;
+}
+.tile:active { transform: scale(.98); }
+.tile:hover { border-color: var(--gold-dim); }
+.tileIc { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: var(--au-2);
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.13); box-shadow: inset 0 1px 0 rgba(255,255,255,.2); }
+.tileWa { color: #4ac35a; }
+.tileTxt { display: flex; flex-direction: column; }
+.tileLbl { font-size: 14px; color: var(--text); }
+.tileVal { font-size: 12px; color: var(--au-2); margin-top: 2px; }
+.tileWide { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 12px; min-height: auto; padding: 15px 16px; }
+.tileChev { color: var(--muted-2); font-size: 18px; }
+
+/* Actieve stat-tab (op /mijn-deals) */
+.statOn { border-color: var(--gold-dim); box-shadow: inset 0 0 0 1px rgba(200,208,218,.18); }
+
+/* ---- /uitnodigen ---- */
+.inviteHero { text-align: center; padding: 26px 20px 4px; }
+.inviteBadge { display: inline-block; font-family: var(--ff-mono); font-size: 13px; letter-spacing: .06em; color: #20180a; background: linear-gradient(180deg, var(--au-2), var(--au)); padding: 7px 16px; border-radius: 100px; box-shadow: inset 0 1px 0 rgba(255,255,255,.5); }
+.inviteTitle { font-family: var(--ff-display); font-size: 30px; color: var(--text); margin-top: 18px; }
+.inviteSub { font-size: 15px; line-height: 1.6; color: var(--muted); margin-top: 12px; }
+.waBtn {
+  display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; margin: 24px 0 8px; padding: 16px; border-radius: 100px; text-decoration: none;
+  font-size: 16px; font-weight: 600; color: #073b17; background: linear-gradient(180deg, #5ee27a, #25c04a);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 14px 30px -14px rgba(37,192,74,.6);
+}
+.inviteSteps { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+.inviteStep { display: flex; align-items: center; gap: 14px; font-size: 14.5px; color: var(--muted); padding: 14px 16px; border-radius: 14px;
+  background: rgba(255,255,255,.04); border: 1px solid var(--glass-brd); box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
+.inviteNum { width: 28px; height: 28px; flex: none; border-radius: 50%; display: grid; place-items: center; font-family: var(--ff-mono); font-size: 13px; color: var(--au-2); background: rgba(201,162,75,.12); border: 1px solid rgba(201,162,75,.35); }
+
+/* ---- /punten ---- */
+.puntenHero { text-align: center; padding: 20px 20px 6px; }
+.puntenStar { font-size: 40px; color: var(--au-2); }
+.puntenVal { font-family: var(--ff-display); font-size: 64px; line-height: 1; color: var(--text); margin-top: 6px; }
+.puntenLbl { margin-top: 10px; }
+.puntenTrack { height: 8px; border-radius: 100px; background: rgba(255,255,255,.10); margin: 18px auto 0; max-width: 320px; overflow: hidden; }
+.puntenFill { height: 100%; border-radius: 100px; }
+.puntenNext { font-size: 13.5px; color: var(--muted); margin-top: 12px; }
+.tierLadder { display: flex; flex-direction: column; gap: 8px; margin-top: 26px; }
+.tierRow { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px;
+  background: rgba(255,255,255,.03); border: 1px solid var(--line); }
+.tierRowOn { background: rgba(255,255,255,.06); border-color: var(--glass-brd); }
+.tierDot { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--line-2); }
+.tierName { font-size: 15px; color: var(--text); }
+.tierMin { margin-left: auto; font-family: var(--ff-mono); font-size: 12px; color: var(--muted-2); }
+.tierCheck { color: var(--good); font-size: 15px; }
+.puntenInfo { margin-top: 26px; padding: 18px; border-radius: 16px; background: rgba(255,255,255,.03); border: 1px solid var(--line); }
+.puntenInfoTitle { font-size: 15px; font-weight: 600; color: var(--text); }
+.bonusHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.bonusVal { font-family: var(--ff-display); font-size: 22px; color: var(--gold-2, #E4C67E); }
+.puntenList { margin: 12px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--muted); line-height: 1.45; }
+.puntenSub { font-size: 13px; color: var(--muted-2); line-height: 1.55; margin-top: 14px; }
+
+/* Uitklapbare puntentabel ("lees meer: hoeveel levert wat op?") */
+.puntTabel { margin-top: 14px; border-top: 1px solid var(--line); }
+.puntRij { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.puntActie { font-size: 13.5px; color: var(--muted); line-height: 1.4; }
+.puntWaarde { flex: none; font-family: var(--ff-mono); font-size: 12.5px; font-weight: 600; color: var(--gold-2, #E4C67E); white-space: nowrap; }
+.puntMeer { margin-top: 12px; padding: 2px 0; background: none; border: 0; font-family: var(--ff-mono); font-size: 12px; letter-spacing: .03em; color: var(--gold); cursor: pointer; }
+.puntMeer:hover { text-decoration: underline; }

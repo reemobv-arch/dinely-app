@@ -1,5 +1,5 @@
 .wrap { min-height: 100dvh; padding-bottom: 42px; }
-.head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 6px; padding-top: calc(env(safe-area-inset-top, 0px) + 16px); }
+.head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 6px; padding-top: calc(var(--safe-top) + 16px); }
 .back { width: 42px; height: 42px; padding-right: 2px; display: grid; place-items: center; font-size: 30px; color: var(--text); }
 .brand { font-family: var(--ff-display); font-size: 22px; }
 
@@ -102,6 +102,16 @@
 }
 .editInput::placeholder { color: var(--muted-2); }
 
+/* Gemaskeerde IBAN-weergave (gevoelige data niet open in beeld). */
+.maskedRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.maskedVal { font-family: var(--ff-mono); font-size: 15px; letter-spacing: 0.08em; color: var(--text); }
+.revealBtn {
+  font-family: var(--ff-mono); font-size: 11px; letter-spacing: 0.04em;
+  color: var(--gold-2, #E4C67E); background: rgba(201,162,75,0.08);
+  border: 1px solid rgba(201,162,75,0.3); border-radius: 100px; padding: 5px 12px; cursor: pointer;
+}
+.revealBtn:hover { background: rgba(201,162,75,0.16); }
+
 .hint { font-size: 12px; color: var(--muted-2); line-height: 1.55; margin: 9px 6px 0; }
 
 .toggleRow {
@@ -168,6 +178,7 @@
   border-radius: 50%; background: #ce7460;
 }
 .todoLink { display: inline-flex; align-items: center; gap: 8px; color: var(--text); }
+.todoBtn { background: none; border: 0; padding: 0; margin: 0; font: inherit; text-align: left; cursor: pointer; }
 .todoGo { font-family: var(--ff-mono); font-size: 11px; color: var(--gold, #EDF1F5); }
 
 .rowNeed { background: rgba(206, 116, 96, 0.06); }

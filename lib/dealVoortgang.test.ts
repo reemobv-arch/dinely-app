@@ -1,5 +1,106 @@
 import { describe, it, expect } from "vitest";
-import { dealVoortgang, dealTab } from "./dealVoortgang";
+import { dealVoortgang, dealTab, volgendeStap, dealStatusLabel, korteStap, VOORTGANG_LABELS } from "./dealVoortgang";
+
+describe("korteStap (actie-pill)", () => {
+  it("geaccepteerd, bezoek nog niet geweest -> Ga langs", () => {
+    expect(korteStap({ status: "geaccepteerd" })).toBe("Ga langs");
+  });
+  it("bezoek geweest, geen content -> Upload content", () => {
+    expect(korteStap({ status: "geaccepteerd", bezoekBevestigd: true })).toBe("Upload content");
+  });
+  it("content er, geen bereik -> Deel je bereik", () => {
+    expect(korteStap({ status: "geaccepteerd", bezoekBevestigd: true, contentPosted: true })).toBe(
+      "Deel je bereik"
+    );
+  });
+  it("wacht op restaurant / afgerond", () => {
+    expect(korteStap({ status: "wacht" })).toBe("Wacht op restaurant");
+    expect(
+      korteStap({ status: "geaccepteerd", bezoekBevestigd: true, contentPosted: true, reachSubmitted: true }, false)
+    ).toBe("Afgerond");
+  });
+});
+
+describe("dealStatusLabel (specifieke status i.p.v. 'Gesloten')", () => {
+  it("in afwachting van keuze", () => {
+    expect(dealStatusLabel({ status: "wacht" })).toBe("In afwachting");
+  });
+  it("afgewezen", () => {
+    expect(dealStatusLabel({ status: "afgewezen" })).toBe("Niet gekozen");
+  });
+  it("geaccepteerd, bezoek nog niet bevestigd -> Bezoek gepland", () => {
+    expect(dealStatusLabel({ status: "geaccepteerd" })).toBe("Bezoek gepland");
+  });
+  it("bezoek bevestigd, geen content -> Wacht op content", () => {
+    expect(dealStatusLabel({ status: "geaccepteerd", bezoekBevestigd: true })).toBe("Wacht op content");
+  });
+  it("content geplaatst, geen resultaten -> Wacht op resultaten", () => {
+    expect(
+      dealStatusLabel({ status: "geaccepteerd", bezoekBevestigd: true, contentPosted: true })
+    ).toBe("Wacht op resultaten");
+  });
+  it("gratis diner afgerond na resultaten", () => {
+    expect(
+      dealStatusLabel(
+        { status: "geaccepteerd", bezoekBevestigd: true, contentPosted: true, reachSubmitted: true },
+        false
+      )
+    ).toBe("Afgerond");
+  });
+  it("betaalde deal wacht op uitbetaling", () => {
+    expect(
+      dealStatusLabel(
+        { status: "geaccepteerd", bezoekBevestigd: true, contentPosted: true, reachSubmitted: true },
+        true
+      )
+    ).toBe("Wacht op uitbetaling");
+  });
+  it("in escrow (betaald) -> wacht op goedkeuring restaurant", () => {
+    expect(
+      dealStatusLabel(
+        { status: "geaccepteerd", bezoekBevestigd: true, contentPosted: true, reachSubmitted: true, betaalStatus: "betaald" },
+        true
+      )
+    ).toBe("Wacht op goedkeuring restaurant");
+  });
+  it("vrijgegeven (uitbetaald) -> uitbetaling onderweg", () => {
+    expect(
+      dealStatusLabel(
+        { status: "geaccepteerd", bezoekBevestigd: true, contentPosted: true, reachSubmitted: true, betaalStatus: "uitbetaald" },
+        true
+      )
+    ).toBe("Uitbetaling onderweg");
+  });
+});
+
+describe("volgendeStap + VOORTGANG_LABELS", () => {
+  it("heeft 6 menselijke stap-labels", () => {
+    expect(VOORTGANG_LABELS).toHaveLength(6);
+    expect(VOORTGANG_LABELS[0]).toBe("Aangevraagd");
+    expect(VOORTGANG_LABELS[5]).toBe("Uitbetaald");
+  });
+  it("aangevraagd -> wacht op reactie", () => {
+    expect(volgendeStap({ status: "wacht" })).toMatch(/Wacht op reactie/);
+  });
+  it("bezoek bevestigd, geen content -> plaats content", () => {
+    expect(volgendeStap({ status: "geaccepteerd", bezoekBevestigd: true })).toBe("Plaats je content");
+  });
+  it("content geplaatst, geen stats -> lever statistieken", () => {
+    expect(
+      volgendeStap({ status: "geaccepteerd", bezoekBevestigd: true, contentPosted: true })
+    ).toBe("Lever je statistieken aan");
+  });
+  it("betaalde deal, alles gedaan maar nog niet uitbetaald -> wacht op uitbetaling", () => {
+    expect(
+      volgendeStap({ status: "geaccepteerd", bezoekBevestigd: true, contentPosted: true, reachSubmitted: true }, true)
+    ).toBe("Wacht op je uitbetaling");
+  });
+  it("gratis deal, alles gedaan -> afgerond", () => {
+    expect(
+      volgendeStap({ status: "geaccepteerd", bezoekBevestigd: true, contentPosted: true, reachSubmitted: true }, false)
+    ).toBe("Afgerond");
+  });
+});
 
 describe("dealVoortgang (6 stappen)", () => {
   it("aangevraagd: nog niet geaccepteerd", () => {

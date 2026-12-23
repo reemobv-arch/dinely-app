@@ -1,4 +1,7 @@
-.wrap { min-height: 100dvh; padding-bottom: 40px; }
+.wrap { min-height: 100dvh; padding-bottom: 40px; display: flex; flex-direction: column; }
+/* Volgorde: hero/scores/trust (order 0) → deals (order 1) → sfeer/video/eten/
+   reviews (order 2). Zo staat de lopende deal + voorwaarden bovenaan. */
+.section { order: 2; }
 .loading {
   min-height: 100dvh; display: grid; place-items: center;
   font-family: var(--ff-mono); font-size: 13px; color: var(--muted);
@@ -11,12 +14,19 @@
 }
 .heroTrack {
   position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden;
-  scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x mandatory; scrollbar-width: none;
 }
 .heroTrack::-webkit-scrollbar { display: none; }
 .heroSlide {
   flex: 0 0 100%; width: 100%; height: 100%; scroll-snap-align: start;
   background-size: cover; background-position: center; background-color: var(--surface-2); cursor: pointer;
+  position: relative; overflow: hidden;
+}
+/* Echte <img> i.p.v. background-image: schildert betrouwbaar op iOS Safari
+   (background-image in een horizontale scroll-container blijft daar soms zwart). */
+.heroImg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; display: block;
 }
 .heroGrad {
   position: absolute; inset: 0; pointer-events: none;
@@ -29,7 +39,7 @@
 .dot { width: 6px; height: 6px; border-radius: 100px; background: rgba(255,255,255,0.45); transition: 0.2s; }
 .dotOn { background: #fff; width: 18px; }
 .back {
-  position: absolute; top: calc(env(safe-area-inset-top, 0px) + 12px); left: 12px; z-index: 5;
+  position: absolute; top: calc(var(--safe-top) + 12px); left: 12px; z-index: 5;
   width: 44px; height: 44px; padding-right: 3px;
   display: grid; place-items: center; font-size: 28px; line-height: 1; color: var(--text);
   background: rgba(11,9,6,0.55); border-radius: 50%; backdrop-filter: blur(6px);
@@ -47,7 +57,7 @@
 }
 
 .scores {
-  display: flex; gap: 10px; padding: 20px 20px 4px;
+  display: flex; gap: 10px; padding: 20px 20px 10px;
 }
 .score {
   flex: 1; background: linear-gradient(180deg, var(--surface-2), var(--surface));
@@ -55,14 +65,33 @@
   padding: 14px 12px; text-align: center; box-shadow: 0 8px 22px rgba(0,0,0,0.3);
 }
 .score b { display: block; font-family: var(--ff-display); font-size: 26px; color: var(--gold-2, #EDF1F5); }
+/* Kleine noemer achter het cijfer, zodat duidelijk is dat het X van 10 is. */
+.scoreMax { font-size: 13px; font-style: normal; color: var(--muted-2); margin-left: 1px; }
 .score span {
   font-family: var(--ff-mono); font-size: 10px; letter-spacing: 0.16em;
   text-transform: uppercase; color: var(--muted-2);
 }
 
 .section { padding: 18px 20px 4px; }
+/* Trust-strip: sociaal bewijs (creators die hier al samenwerkten). */
+.trustStrip { display: flex; flex-wrap: wrap; gap: 10px; padding: 0 20px; margin-top: 8px; margin-bottom: 10px; }
+.trustItem {
+  font-family: var(--ff-mono); font-size: 11.5px; letter-spacing: 0.02em; color: var(--good, #9EDCBB);
+  background: rgba(119,190,155,0.08); border: 1px solid rgba(119,190,155,0.3);
+  border-radius: 100px; padding: 6px 13px;
+}
+.trustItem b { color: var(--text); }
 .sfeer {
   font-family: var(--ff-body); font-weight: 600; font-size: 18px; line-height: 1.35; margin-bottom: 8px; color: var(--text);
+}
+/* Sfeerwoorden als nette chips i.p.v. losse SEO-termen. */
+.sfeerChips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.sfeerChip {
+  font-family: var(--ff-mono); font-size: 11.5px; letter-spacing: 0.02em;
+  color: var(--gold-2, #E4C67E);
+  background: rgba(201,162,75,0.08);
+  border: 1px solid rgba(201,162,75,0.28);
+  border-radius: 100px; padding: 6px 13px; text-transform: capitalize;
 }
 .desc { color: var(--muted); font-size: 14.5px; line-height: 1.55; }
 
@@ -74,6 +103,43 @@
 }
 
 .h2 { font-family: var(--ff-display); font-size: 22px; margin-bottom: 14px; }
+.openRows { display: flex; flex-direction: column; }
+.openRow {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding: 9px 0; border-bottom: 1px solid var(--line-2);
+}
+.openRow:last-child { border-bottom: none; }
+.openDag { font-size: 14.5px; color: var(--muted); }
+.openTijd { font-size: 14.5px; color: var(--text); font-family: var(--ff-mono); white-space: nowrap; }
+.openVandaag .openDag, .openVandaag .openTijd { color: var(--gold); font-weight: 600; }
+.sfeerVideo {
+  display: block;
+  /* Links tegen de rand (niet gecentreerd), net als de foto's eronder. */
+  margin: 0;
+  /* Op HOOGTE schalen (niet op breedte), zodat een staande 9:16-video compact
+     blijft i.p.v. het hele scherm te vullen. Liggende video's blijven binnen
+     de breedte. */
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: 16px;
+  border: 1px solid var(--line-2);
+  background: #000;
+  object-fit: contain;
+}
+.toonMeerDeals {
+  display: block; width: 100%; margin-top: 12px; padding: 13px;
+  font-family: var(--ff-mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--gold); background: rgba(201,162,75,0.06);
+  border: 1px solid var(--line-2); border-radius: 100px; cursor: pointer; transition: 0.16s;
+}
+.toonMeerDeals:hover { border-color: var(--gold-dim); background: rgba(201,162,75,0.10); }
+.dealsHead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.dealsCount {
+  font-family: var(--ff-mono); font-size: 11px; letter-spacing: 0.06em;
+  color: var(--muted); white-space: nowrap; margin-bottom: 14px;
+}
 
 .creators { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
 .creators::-webkit-scrollbar { display: none; }
@@ -87,12 +153,15 @@
   position: absolute; top: 8px; right: 8px; font-family: var(--ff-mono); font-size: 10px;
   color: #fff; background: rgba(11,9,6,0.6); padding: 3px 8px; border-radius: 100px;
 }
-.cName { font-family: var(--ff-display); font-size: 15px; margin-top: 8px; }
+.cName { display: block; font-family: var(--ff-display); font-size: 15px; margin-top: 8px; color: var(--text); }
+a.cName:hover { color: var(--gold); }
 .cCap { font-size: 13px; color: var(--muted); line-height: 1.45; margin-top: 3px; }
 
 .reviews { display: flex; flex-direction: column; gap: 12px; }
 .reviewCard { background: linear-gradient(180deg, var(--surface-2), var(--surface)); border: 1px solid var(--line); border-radius: 14px; padding: 15px 16px; }
 .rvTop { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.rvAuthor { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; color: inherit; }
+.rvAuthor:hover .rvName { color: var(--gold); }
 .rvAv {
   width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center;
   font-family: var(--ff-display); font-size: 15px; color: var(--gold);
@@ -105,9 +174,67 @@
 .empty { font-family: var(--ff-mono); font-size: 12.5px; color: var(--muted-2); padding: 4px 0 8px; }
 .deals { display: flex; flex-direction: column; gap: 12px; }
 .deal { background: linear-gradient(180deg, var(--surface-2), var(--surface)); border: 1px solid var(--line-2); border-radius: 16px; padding: 16px 18px; }
-.dealTop { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.dealTop h3 { font-family: var(--ff-body); font-weight: 600; font-size: 17px; }
+/* Ingeklapte kaart: compacter, zodat alleen de titel + status in beeld is. */
+.dealCollapsed { padding: 12px 18px; }
+/* .dealTop is nu een klikbare knop (uitklappen); reset de knop-stijl. */
+.dealTop {
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px;
+  width: 100%; text-align: left; background: none; border: 0; padding: 0;
+  color: inherit; font: inherit; cursor: pointer;
+}
+.dealTop h3 { font-family: var(--ff-body); font-weight: 600; font-size: 17px; margin: 0; flex: 1 1 auto; min-width: 0; }
+.dealChev { flex: none; color: var(--muted-2); font-size: 12px; margin-left: 2px; }
 .reward { font-family: var(--ff-mono); font-size: 12px; color: var(--gold); white-space: nowrap; }
+.dealDescWrap { margin-top: 12px; }
+.dealDesc { color: var(--muted); font-size: 14px; line-height: 1.55; margin: 0; }
+/* Ingeklapt: max 3 regels met nette fade-cut. */
+.dealDescClamp {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.leesMeer {
+  margin-top: 6px; padding: 2px 0; background: none; border: 0;
+  font-family: var(--ff-mono); font-size: 12px; letter-spacing: 0.03em;
+  color: var(--gold); cursor: pointer;
+}
+.leesMeer:hover { text-decoration: underline; }
+.dealRechten { color: var(--muted-2); font-size: 12px; line-height: 1.5; margin-top: 8px; }
+/* To-do / inhoud van de deal (zichtbaar zodra je hebt aangevraagd of bent gekozen) */
+.todo {
+  margin-top: 10px;
+  border: 1px solid var(--gold-dim);
+  background: rgba(200, 208, 218, 0.05);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.todoTitle {
+  display: block;
+  font-family: var(--ff-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 8px;
+}
+.todoInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line-2);
+  font-size: 13px;
+  color: var(--muted);
+}
+.todoInfo b { color: var(--text); font-weight: 600; }
+.todoList {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.todoList li { margin: 2px 0; }
 .dealChips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
 .dealChip {
   font-family: var(--ff-mono); font-size: 10.5px; color: var(--muted);
@@ -119,6 +246,13 @@
   padding: 13px; border-radius: 100px; transition: 0.18s;
 }
 .applyBtn:disabled { opacity: 0.6; }
+.pickCancel {
+  display: block; width: 100%; margin-top: 8px; padding: 11px;
+  font-family: var(--ff-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--muted); background: transparent; border: none; cursor: pointer; transition: 0.16s;
+}
+.pickCancel:hover { color: var(--text); }
+.pickCancel:disabled { opacity: 0.5; }
 .pick { margin-top: 14px; }
 .pickLbl { display: block; font-family: var(--ff-mono); font-size: 11px; color: var(--muted); margin-bottom: 8px; }
 .pickInput {
@@ -126,6 +260,18 @@
   background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 12px;
   padding: 13px 15px; color: var(--text); font-size: 16px; color-scheme: dark; text-align: center;
   -webkit-appearance: none; appearance: none;
+}
+/* Verplicht motivatie-veld nog leeg: duidelijk rood randje bij verstuur. */
+.pickInputErr {
+  border-color: var(--crit);
+  box-shadow: 0 0 0 3px rgba(206, 116, 96, 0.18);
+}
+.motivHint {
+  margin-top: 8px;
+  font-family: var(--ff-mono);
+  font-size: 12px;
+  color: var(--crit);
+  text-align: center;
 }
 .statusBox {
   margin-top: 14px; font-family: var(--ff-mono); font-size: 12px; line-height: 1.5;
@@ -138,6 +284,12 @@
   margin-top: 14px; font-family: var(--ff-mono); font-size: 12px; line-height: 1.5; color: var(--muted);
   border: 1px solid var(--line-2); background: var(--bg-2); border-radius: 12px; padding: 12px 14px;
 }
+/* Lichtrode variant voor een melding die echt moet opvallen (bv. IBAN nodig). */
+.reqBoxCrit {
+  color: var(--crit);
+  border-color: rgba(206, 116, 96, 0.5);
+  background: rgba(206, 116, 96, 0.08);
+}
 
 .gphoto { cursor: pointer; }
 
@@ -146,7 +298,7 @@
   position: fixed; inset: 0; z-index: 100; background: rgba(6,5,4,0.97); display: flex; align-items: center;
 }
 .lbClose {
-  position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 16px; z-index: 2;
+  position: absolute; top: calc(14px + var(--safe-top)); right: 16px; z-index: 2;
   width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,0.12);
   color: #fff; font-size: 15px; display: grid; place-items: center; backdrop-filter: blur(6px);
 }

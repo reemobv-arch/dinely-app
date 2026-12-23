@@ -8,6 +8,7 @@ import {
   type PublicRestaurant,
 } from "@/lib/appdata";
 import { createReservation } from "@/lib/appdata";
+import { coverFoto } from "@/lib/restaurantProfile";
 import type { ReferralLink } from "@/lib/types";
 import Waiting from "../../Waiting";
 import styles from "./b.module.css";
@@ -82,7 +83,7 @@ export default function BookingPage() {
   }
 
   const naamRest = rest?.naam || "dit restaurant";
-  const cover = (rest?.media?.sfeer ?? []).filter(Boolean)[0] as string | undefined;
+  const cover = coverFoto(rest?.media) ?? undefined;
 
   if (done) {
     return (

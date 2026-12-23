@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/lib/appauth";
+import { coverFoto } from "@/lib/restaurantProfile";
 import {
   listAllContent,
   listRestaurants,
   listCreatorFotos,
-  getCreatorProfile,
+  listAllDeals,
   type PublicRestaurant,
-  type PublicCreator,
 } from "@/lib/appdata";
 import { feedBoost } from "@/lib/feedBoost";
 import type { ContentItem } from "@/lib/types";
@@ -31,6 +31,8 @@ type FeedSlide = {
   locatie: string;
   prijs: string;
   type: string;
+  dealTitel?: string;
+  datum?: { seconds?: number };
 };
 
 // Wat we per creator uit de publieke content afleiden voor de popup.
@@ -41,9 +43,10 @@ export default function FeedPage() {
   const t = useT();
   const { session, loading } = useApp();
   const [slides, setSlides] = useState<FeedSlide[]>([]);
-  const [stats, setStats] = useState<Record<string, CreatorStat>>({});
+  // Per-creator stats worden nog verzameld voor mogelijk later gebruik; de
+  // creator opent nu een volledige profielpagina (/c/[uid]) i.p.v. een sheet.
+  const [, setStats] = useState<Record<string, CreatorStat>>({});
   const [busy, setBusy] = useState(true);
-  const [openUid, setOpenUid] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading && !session) router.replace("/login");
@@ -52,14 +55,19 @@ export default function FeedPage() {
   useEffect(() => {
     (async () => {
       try {
-        const [content, rests, fotos] = await Promise.all([
+        const [content, rests, fotos, alleDeals] = await Promise.all([
           listAllContent(),
           listRestaurants(),
           listCreatorFotos(),
+          listAllDeals(),
         ]);
+        const dtitel: Record<string, string> = {};
+        alleDeals.forEach((d) => {
+          if (d.id) dtitel[d.id] = d.titel;
+        });
         const rmap: Record<string, PublicRestaurant> = {};
         rests.forEach((r) => (rmap[r.id] = r));
-        const coverOf = (id: string) => rmap[id]?.media?.sfeer?.find(Boolean) ?? undefined;
+        const coverOf = (id: string) => coverFoto(rmap[id]?.media) ?? undefined;
         const s: FeedSlide[] = [];
 
         // Restaurant-eigen video's komen ook in de feed (de sfeervideo van het profiel).
@@ -70,7 +78,7 @@ export default function FeedPage() {
               key: `rest-${r.id}`,
               media: { url: v, type: "video" },
               creatorNaam: r.naam || "Restaurant",
-              creatorFoto: r.media?.sfeer?.find(Boolean) ?? undefined,
+              creatorFoto: coverFoto(r.media) ?? undefined,
               caption: r.omschrijving || "",
               restaurantId: r.id,
               restNaam: r.naam ?? "Restaurant",
@@ -108,6 +116,8 @@ export default function FeedPage() {
                 locatie: r?.adres || "",
                 prijs: r?.prijs || "",
                 type: r?.keuken || "",
+                dealTitel: c.dealId ? dtitel[c.dealId] : undefined,
+                datum: (c as { createdAt?: { seconds?: number } }).createdAt ?? (c as { contentPostedAt?: { seconds?: number } }).contentPostedAt,
               });
             }
           });
@@ -151,19 +161,16 @@ export default function FeedPage() {
       ) : (
         <div className={styles.feed}>
           {slides.map((s) => (
-            <FeedItem key={s.key} slide={s} onOpenCreator={setOpenUid} />
+            <FeedItem key={s.key} slide={s} />
           ))}
         </div>
-      )}
-      {openUid && (
-        <CreatorSheet uid={openUid} stat={stats[openUid]} onClose={() => setOpenUid(null)} />
       )}
       <BottomNav />
     </div>
   );
 }
 
-function FeedItem({ slide, onOpenCreator }: { slide: FeedSlide; onOpenCreator: (uid: string) => void }) {
+function FeedItem({ slide }: { slide: FeedSlide }) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -219,10 +226,9 @@ function FeedItem({ slide, onOpenCreator }: { slide: FeedSlide; onOpenCreator: (
       {/* Onderin: creator-bolletje (klikbaar) + caption */}
       <div className={styles.overlay}>
         {slide.creatorUid ? (
-          <button
-            type="button"
+          <Link
+            href={`/c/${slide.creatorUid}`}
             className={styles.creator}
-            onClick={() => onOpenCreator(slide.creatorUid!)}
             aria-label={`${slide.creatorNaam} — ${t("bekijk profiel")}`}
           >
             <span
@@ -235,9 +241,13 @@ function FeedItem({ slide, onOpenCreator }: { slide: FeedSlide; onOpenCreator: (
               <span className={styles.creatorRol}>{t("creator")}</span>
               <span className={styles.creatorNaam}>{slide.creatorNaam || "Creator"}</span>
             </span>
-          </button>
+          </Link>
         ) : (
-          <div className={styles.creator}>
+          <Link
+            href={`/r/${slide.restaurantId}`}
+            className={styles.creator}
+            aria-label={`${slide.creatorNaam} — ${t("bekijk profiel")}`}
+          >
             <span
               className={styles.avatar}
               style={slide.creatorFoto ? { backgroundImage: `url(${slide.creatorFoto})` } : undefined}
@@ -245,116 +255,20 @@ function FeedItem({ slide, onOpenCreator }: { slide: FeedSlide; onOpenCreator: (
               {!slide.creatorFoto && initial}
             </span>
             <span className={styles.creatorText}>
-              <span className={styles.creatorNaam}>{slide.creatorNaam || "Creator"}</span>
+              <span className={styles.creatorRol}>{t("restaurant")}</span>
+              <span className={styles.creatorNaam}>{slide.creatorNaam || "Restaurant"}</span>
             </span>
+          </Link>
+        )}
+        {slide.dealTitel && (
+          <div className={styles.dealTag}>
+            {t("Gemaakt voor")} <b>{slide.dealTitel}</b>
+            {slide.datum?.seconds
+              ? ` · ${new Date(slide.datum.seconds * 1000).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric" })}`
+              : ""}
           </div>
         )}
         {slide.caption && <p className={styles.caption}>{slide.caption}</p>}
-      </div>
-    </div>
-  );
-}
-
-function CreatorSheet({
-  uid,
-  stat,
-  onClose,
-}: {
-  uid: string;
-  stat?: CreatorStat;
-  onClose: () => void;
-}) {
-  const t = useT();
-  const [profiel, setProfiel] = useState<PublicCreator | null>(null);
-  const [laden, setLaden] = useState(true);
-
-  useEffect(() => {
-    let actief = true;
-    setLaden(true);
-    getCreatorProfile(uid)
-      .then((p) => {
-        if (actief) setProfiel(p);
-      })
-      .finally(() => {
-        if (actief) setLaden(false);
-      });
-    return () => {
-      actief = false;
-    };
-  }, [uid]);
-
-  const naam = profiel?.naam || "Creator";
-  const initial = naam.replace(/[@.]/g, "").slice(0, 1).toUpperCase();
-  const nf = (n?: number) => (typeof n === "number" ? n.toLocaleString("nl-NL") : "—");
-
-  const kanalen = useMemo(() => {
-    const out: { label: string; handle: string; volgers?: number }[] = [];
-    if (profiel?.instagram) out.push({ label: "Instagram", handle: profiel.instagram, volgers: profiel.igVolgers });
-    if (profiel?.tiktok) out.push({ label: "TikTok", handle: profiel.tiktok, volgers: profiel.ttVolgers });
-    return out;
-  }, [profiel]);
-
-  return (
-    <div className={styles.sheetOverlay} onClick={onClose}>
-      <div className={styles.sheet} onClick={(e) => e.stopPropagation()}>
-        <button type="button" className={styles.sheetClose} onClick={onClose} aria-label={t("Sluiten")}>✕</button>
-
-        <div className={styles.sheetHead}>
-          <span
-            className={styles.sheetAvatar}
-            style={profiel?.foto ? { backgroundImage: `url(${profiel.foto})` } : undefined}
-          >
-            {!profiel?.foto && initial}
-          </span>
-          <div>
-            <div className={styles.sheetNaam}>{naam}</div>
-            {profiel?.categorie && <div className={styles.sheetSub}>{profiel.categorie}</div>}
-          </div>
-        </div>
-
-        {/* Bovenin: Dinely-punten */}
-        <div className={styles.puntBox}>
-          <span className={styles.puntGetal}>{nf(profiel?.punten ?? 0)}</span>
-          <span className={styles.puntLbl}>{t("Dinely-punten")}</span>
-        </div>
-
-        <div className={styles.sheetBody}>
-          {/* Volgers per kanaal */}
-          <div className={styles.blokTitel}>{t("Volgers")}</div>
-          {kanalen.length > 0 ? (
-            <div className={styles.kanaalRij}>
-              {kanalen.map((k) => (
-                <div key={k.label} className={styles.kanaal}>
-                  <div className={styles.kanaalVolg}>{nf(k.volgers)}</div>
-                  <div className={styles.kanaalLbl}>{k.label}</div>
-                  <div className={styles.kanaalHandle}>{k.handle}</div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className={styles.leeg}>{t("Nog geen kanalen bekend.")}</p>
-          )}
-
-          {/* Deals gedaan */}
-          <div className={styles.blokTitel}>{t("Deals gedaan")}</div>
-          <p className={styles.grootGetal}>{stat?.deals ?? 0}</p>
-
-          {/* Restaurants waar hij heeft gegeten */}
-          <div className={styles.blokTitel}>{t("Gegeten bij")}</div>
-          {stat && stat.restaurants.length > 0 ? (
-            <div className={styles.restLijst}>
-              {stat.restaurants.map((r) => (
-                <Link key={r.id} href={`/r/${r.id}`} className={styles.restChip} onClick={onClose}>
-                  {r.naam}
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <p className={styles.leeg}>{t("Nog geen restaurants.")}</p>
-          )}
-
-          {laden && <p className={styles.leeg}>{t("Laden")}…</p>}
-        </div>
       </div>
     </div>
   );

@@ -18,10 +18,13 @@ export type Restaurant = {
   naam: string;
   adres: string; // straatnaam + huisnummer
   stad?: string; // aparte stad (kaart + stad-filter)
+  categorie?: string; // soort zaak: Restaurant, Café, Bar, Cafetaria…
   addons?: string[]; // op-maat add-ons (o.a. feed-boost) van het restaurant
   keuken: string;
   prijs: string;
   sfeer: string;
+  gelegenheid?: string; // komma-gescheiden: Diner/Lunch/Borrel
+  openingstijden?: { open: string; dicht: string; gesloten: boolean }[]; // 7 dagen ma..zo
   omschrijving: string;
   media: Media;
   lat?: number;
@@ -46,12 +49,20 @@ export type Deal = {
   inhoud?: string[]; // wat in de content moet voorkomen: eten, sfeer, drankjes, gezelschap, service, bar
   looptijdDagen: number;
   zichtbaarheid?: "open" | "invite"; // invite = exclusief, alleen genodigde creators
+  contentRechten?: "profiel" | "posten" | "ads"; // wat het restaurant met de content mag
   status: "open" | "gesloten";
   // Brand-deal (van een merk): de datum + deliverables staan vast en de creator
   // accepteert die (geen eigen datum). @tags: dinely + brand + restaurant.
   brandId?: string;
   brandNaam?: string;
-  bezoekDatum?: string; // opgelegde datum (ISO)
+  brandLogo?: string; // logo van het merk (voor restaurant-loze brand-deals in de feed)
+  // Soort brand-deal. "dinely" (of leeg) = via een restaurant; "eigen" = eigen
+  // externe locatie; "online" = online promotie zonder locatie.
+  dealType?: "dinely" | "eigen" | "online";
+  externAdres?: string; // type "eigen": adres van de eigen locatie
+  externeStad?: string; // type "eigen": stad van de eigen locatie
+  opdracht?: string; // type "online": wat de creator voor de vergoeding doet
+  bezoekDatum?: string; // opgelegde datum (ISO); bij type "online" = plaats-deadline
   bezoekTijd?: string;
   aantalStories?: number;
   aantalPosts?: number;
@@ -87,6 +98,19 @@ export type Application = {
   reachEntries?: ReachEntry[];
   reachTotaal?: number;
   reachSubmitted?: boolean;
+  // Tegenvoorstel van de creator (ander bedrag OF andere levering). Alleen deze
+  // creator krijgt de aangepaste voorwaarden als het restaurant/merk accepteert.
+  tegenvoorstel?: Tegenvoorstel;
+};
+
+export type Tegenvoorstel = {
+  soort: "prijs" | "levering";
+  bedrag?: number;
+  aantalStories?: number;
+  aantalReels?: number;
+  aantalTiktoks?: number;
+  aantalPosts?: number;
+  status: "pending" | "geaccepteerd" | "afgewezen";
 };
 
 export type ReachEntry = {

@@ -11,7 +11,7 @@
 }
 .brand {
   position: relative; z-index: 2; font-family: var(--ff-display); font-size: 26px; color: #f5f0e7;
-  padding: calc(env(safe-area-inset-top, 0px) + 20px) 22px;
+  padding: calc(var(--safe-top) + 20px) 22px;
   text-shadow: 0 2px 20px rgba(0,0,0,0.5);
 }
 .brand span { color: var(--au); }

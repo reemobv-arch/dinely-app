@@ -1,5 +1,5 @@
 {
-  "firestore": { "rules": "e2e/firestore.rules" },
+  "//": "Deze repo beheert GEEN Firestore-/Storage-rules. Die staan in tably-dashboard en worden alleen van daaruit gedeployed. Bewust geen 'firestore'/'storage' rules-sectie hier, zodat een 'firebase deploy' vanuit deze repo nooit per ongeluk (open) rules naar productie kan zetten. De e2e-emulator draait zonder rules-config met open rules (zie e2e/firestore.rules voor de referentie).",
   "emulators": {
     "auth": { "port": 9099 },
     "firestore": { "port": 8080 },

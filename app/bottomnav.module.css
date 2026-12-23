@@ -1,8 +1,11 @@
 .bar {
   position: fixed;
   bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
+  /* Centreren zonder transform: een transform op een position:fixed-element
+     laat 'm op iOS soms meescrollen i.p.v. aan de viewport hangen. */
+  left: 0;
+  right: 0;
+  margin: 0 auto;
   width: 100%;
   max-width: 460px;
   z-index: 40;

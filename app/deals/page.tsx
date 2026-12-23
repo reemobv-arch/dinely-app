@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/lib/appauth";
+import { coverFoto } from "@/lib/restaurantProfile";
+import { adresLabel } from "@/lib/adres";
+import { creatorShare, isGratisDiner } from "@/lib/money";
 import {
   listAllDeals,
   listRestaurants,
@@ -14,6 +17,7 @@ import {
 } from "@/lib/appdata";
 import type { Deal } from "@/lib/types";
 import { showsInFeed } from "@/lib/dealVisibility";
+import { isBrandDeal, brandDealLocatie } from "@/lib/brandDeal";
 import { useT } from "@/lib/i18n";
 import BottomNav from "../BottomNav";
 import EmptyState from "../EmptyState";
@@ -44,7 +48,8 @@ export default function DealsPage() {
     (async () => {
       try {
         const [d, r] = await Promise.all([listAllDeals(), listRestaurants()]);
-        setDeals(d.filter((x) => x.status === "open"));
+        // Alle deals tonen (ook gesloten/gepauzeerd), open bovenaan.
+        setDeals([...d].sort((a, b) => (a.status === "open" ? 0 : 1) - (b.status === "open" ? 0 : 1)));
         const m: Record<string, PublicRestaurant> = {};
         r.forEach((x) => (m[x.id] = x));
         setRest(m);
@@ -106,57 +111,89 @@ export default function DealsPage() {
         ) : deals.filter((d) => rest[d.owner] && zichtbaar(d)).length === 0 ? (
           <EmptyState
             icon="✦"
-            title={t("Nog geen open deals")}
+            title={t("Nog geen deals")}
             text={t("Zodra restaurants nieuwe deals plaatsen, verschijnen ze hier. Ontdek intussen restaurants bij jou in de buurt.")}
             actionLabel={t("Ontdek restaurants")}
             actionHref="/discover"
           />
         ) : (
-          deals
-            .filter((d) => rest[d.owner] && zichtbaar(d))
-            .map((d) => {
-            const r = rest[d.owner];
-            const cover = r?.media?.sfeer?.find(Boolean) ?? null;
-            const st = STATUS[statusByDeal[d.id ?? ""] ?? ""];
-            const locked = approved === false;
-            const chosen = !locked && statusByDeal[d.id ?? ""] === "geaccepteerd";
-            const inner = (
+          (() => {
+            const zichtbaar_ = deals.filter((d) => (rest[d.owner] || isBrandDeal(d)) && zichtbaar(d));
+            const actief = zichtbaar_.filter((d) => d.status === "open");
+            const gesloten = zichtbaar_.filter((d) => d.status !== "open");
+            const kaart = (d: Deal) => {
+              const brand = isBrandDeal(d);
+              const r = rest[d.owner];
+              const cover = brand ? d.brandLogo || "" : coverFoto(r?.media);
+              const st = STATUS[statusByDeal[d.id ?? ""] ?? ""];
+              const dicht = d.status !== "open";
+              const locked = approved === false;
+              const chosen = !locked && statusByDeal[d.id ?? ""] === "geaccepteerd";
+              const inner = (
+                <>
+                  <div
+                    className={`${styles.thumb} ${brand ? styles.thumbLogo : ""}`}
+                    style={cover ? { backgroundImage: `url(${cover})` } : undefined}
+                  >
+                    {!cover && <span className={styles.thumbFallback}>{brand ? d.brandNaam || t("Merk") : "Dinely"}</span>}
+                    <span className={styles.reward}>
+                      {!isGratisDiner(d.beloningstype, d.bedrag) ? `€ ${creatorShare(d.bedrag).toLocaleString("nl-NL")} + ${t("diner")}` : t("Gratis diner")}
+                    </span>
+                    {dicht && <span className={styles.closedBadge}>{t("Gesloten")}</span>}
+                    {!locked && !dicht && <span className={styles.openBadge}>{t("Open")}</span>}
+                    {locked && <span className={styles.lockBadge}>🔒 {t("In afwachting")}</span>}
+                    {!locked && !dicht && st && <span className={`${styles.status} ${styles[st.cls]}`}>{t(st.label)}</span>}
+                  </div>
+                  <div className={styles.body}>
+                    <div className={styles.rest}>
+                      {brand
+                        ? [d.brandNaam || t("Merk"), t("Merk")].filter(Boolean).join(" · ")
+                        : [r?.naam ?? "Restaurant", r?.categorie].filter(Boolean).join(" · ")}
+                    </div>
+                    <h3 className={styles.title}>{d.titel}</h3>
+                    <div className={styles.meta}>
+                      {brand
+                        ? brandDealLocatie(d) || t("Online")
+                        : [r?.keuken, adresLabel(r?.adres, r?.stad)].filter(Boolean).join(" · ") || "Amsterdam"}
+                    </div>
+                    <div className={styles.chips}>
+                      {(d.eisen ?? []).map((e, i) => (
+                        <span key={i} className={styles.chip}>
+                          {e.platform} ≥ {e.minVolgers.toLocaleString("nl-NL")}
+                        </span>
+                      ))}
+                      {d.gevraagd && <span className={styles.chip}>{d.gevraagd}</span>}
+                    </div>
+                  </div>
+                </>
+              );
+              return locked ? (
+                <div key={d.id} className={`${styles.deal} ${styles.locked}`} aria-disabled="true">
+                  {inner}
+                </div>
+              ) : (
+                <Link key={d.id} href={brand ? `/bd/${d.id}` : `/r/${d.owner}`} className={`${styles.deal} ${chosen ? styles.chosen : ""} ${dicht ? styles.gesloten : ""}`}>
+                  {inner}
+                </Link>
+              );
+            };
+            return (
               <>
-                <div className={styles.thumb} style={cover ? { backgroundImage: `url(${cover})` } : undefined}>
-                  {!cover && <span className={styles.thumbFallback}>Dinely</span>}
-                  <span className={styles.reward}>
-                    {d.beloningstype === "betaald" ? `€${d.bedrag} + ${t("diner")}` : t("Gratis diner")}
-                  </span>
-                  {locked && <span className={styles.lockBadge}>🔒 {t("In afwachting")}</span>}
-                  {!locked && st && <span className={`${styles.status} ${styles[st.cls]}`}>{t(st.label)}</span>}
-                </div>
-                <div className={styles.body}>
-                  <div className={styles.rest}>{r?.naam ?? "Restaurant"}</div>
-                  <h3 className={styles.title}>{d.titel}</h3>
-                  <div className={styles.meta}>
-                    {[r?.keuken, r?.adres].filter(Boolean).join(" · ") || "Amsterdam"}
-                  </div>
-                  <div className={styles.chips}>
-                    {(d.eisen ?? []).map((e, i) => (
-                      <span key={i} className={styles.chip}>
-                        {e.platform} ≥ {e.minVolgers.toLocaleString("nl-NL")}
-                      </span>
-                    ))}
-                    {d.gevraagd && <span className={styles.chip}>{d.gevraagd}</span>}
-                  </div>
-                </div>
+                {actief.length > 0 && (
+                  <>
+                    <div className={styles.sectieKop}>{t("Actieve deals")}</div>
+                    {actief.map(kaart)}
+                  </>
+                )}
+                {gesloten.length > 0 && (
+                  <>
+                    <div className={`${styles.sectieKop} ${styles.sectieKopDicht}`}>{t("Gesloten deals")}</div>
+                    {gesloten.map(kaart)}
+                  </>
+                )}
               </>
             );
-            return locked ? (
-              <div key={d.id} className={`${styles.deal} ${styles.locked}`} aria-disabled="true">
-                {inner}
-              </div>
-            ) : (
-              <Link key={d.id} href={`/r/${d.owner}`} className={`${styles.deal} ${chosen ? styles.chosen : ""}`}>
-                {inner}
-              </Link>
-            );
-          })
+          })()
         )}
       </div>
 

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import "leaflet/dist/leaflet.css";
 
-export type MapPoint = { id: string; name: string; lat: number; lng: number; hasDeal?: boolean };
+export type MapPoint = { id: string; name: string; lat: number; lng: number; hasDeal?: boolean; deals?: number };
 
 export default function MapView({
   points,
@@ -31,8 +31,9 @@ export default function MapView({
         // via CSS donker/subtiel gemaakt zodat 'ie niet opvalt op de donkere kaart.
         attributionControl: true,
       }).setView([52.3676, 4.9041], 13);
-      // Keyless: gewone OpenStreetMap-tegels + een donker CSS-filter (zie
-      // .dinely-darktiles in globals.css). Geen API-sleutel nodig, altijd donker.
+      // Keyless donkere basiskaart: gewone OpenStreetMap-tegels met een donker
+      // CSS-filter (zie .dinely-darktiles in globals.css). Geen API-sleutel en
+      // dus geen "API key required"-watermark (zoals bij CARTO/Mapbox keyless).
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
         className: "dinely-darktiles",
@@ -79,10 +80,20 @@ export default function MapView({
     const pts: [number, number][] = [];
     for (const p of points) {
       const m = L.marker([p.lat, p.lng], { icon: p.hasDeal ? iconGold : iconSilver }).addTo(layerRef.current);
-      // Klik op de marker toont een klein klikbaar naampje -> naar het restaurant.
+      // Klik op de marker toont een klein klikbaar naampje + het aantal open deals
+      // -> naar het restaurant.
       const el = document.createElement("button");
-      el.textContent = p.name;
       el.className = "dinely-pop";
+      const naamEl = document.createElement("span");
+      naamEl.className = "dinely-pop-naam";
+      naamEl.textContent = p.name;
+      el.appendChild(naamEl);
+      if (p.deals && p.deals > 0) {
+        const dealsEl = document.createElement("span");
+        dealsEl.className = "dinely-pop-deals";
+        dealsEl.textContent = `${p.deals} open deal${p.deals === 1 ? "" : "s"}`;
+        el.appendChild(dealsEl);
+      }
       el.addEventListener("click", (e) => {
         e.preventDefault();
         onSelectRef.current(p.id);

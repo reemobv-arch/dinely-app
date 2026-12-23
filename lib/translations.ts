@@ -3,6 +3,13 @@
 // eigennamen vertalen we bewust niet.
 
 export const EN: Record<string, string> = {
+  "Bereik bijgewerkt op (zelf opgegeven)": "Reach updated on (self-reported)",
+  "Open": "Open",
+  // Tijdlijn-stepper (korte labels; Content/Betaald bestaan al verderop)
+  "Aanvraag": "Request",
+  "Akkoord": "Accepted",
+  "Datum": "Date",
+  "Stats": "Stats",
   // Navigatie (onderbalk)
   Ontdek: "Discover",
   Feed: "Feed",
@@ -28,6 +35,17 @@ export const EN: Record<string, string> = {
   "in heel Nederland": "across the Netherlands",
   Keuken: "Cuisine",
   "Alle keukens": "All cuisines",
+  "Categorie": "Category",
+  "Alle categorieën": "All categories",
+  "Openingstijden": "Opening hours",
+  "tot": "to",
+  "Maandag": "Monday",
+  "Dinsdag": "Tuesday",
+  "Woensdag": "Wednesday",
+  "Donderdag": "Thursday",
+  "Vrijdag": "Friday",
+  "Zaterdag": "Saturday",
+  "Zondag": "Sunday",
   Prijs: "Price",
   Extra: "Extra",
   "Met deals": "With deals",
@@ -70,6 +88,11 @@ export const EN: Record<string, string> = {
   "1. Tik onderin op het": "1. Tap the",
   Deel: "Share",
   "-icoon": " icon at the bottom",
+  "1. Tik rechtsonderin op": "1. At the bottom right, tap",
+  "2. Tik op": "2. Tap",
+  "Toon meer": "Show more",
+  "4. Kies": "4. Choose",
+  "3. Kies": "3. Choose",
   "2. Kies": "2. Choose",
   "Zet op beginscherm": "Add to Home Screen",
   "3. Tik op": "3. Tap",
@@ -178,6 +201,10 @@ export const EN: Record<string, string> = {
   "Deze deal is niet gevonden.": "This deal wasn't found.",
   "Plaats je content": "Post your content",
   "Vergeet niet @DinelyApp te taggen": "Don't forget to tag @DinelyApp",
+  "We waarderen het als je @DinelyApp tagt": "We appreciate it if you tag @DinelyApp",
+  "Wat jij hiervoor doet": "What you do in return",
+  "Tag @DinelyApp in je content": "Tag @DinelyApp in your content",
+  "Plaatsen binnen": "Post within",
   "in je story/reel op Instagram of TikTok. Upload daarna dezelfde foto's of video hier":
     "in your story/reel on Instagram or TikTok. Then upload the same photos or video here",
   gevraagd: "requested",
@@ -330,8 +357,8 @@ export const EN: Record<string, string> = {
   "Andere foto": "Different photo",
   "Bewijs je bereik": "Prove your reach",
   "(optioneel)": "(optional)",
-  "Heb je een creator-/zakelijk account met statistieken? Upload dan een screenshot van je meest recente story of post (Instagram of TikTok) — zo zien restaurants je echte bereik. Geen statistieken? Sla deze stap gerust over.":
-    "Do you have a creator/business account with stats? Then upload a screenshot of your most recent story or post (Instagram or TikTok) — that way restaurants see your real reach. No stats? Feel free to skip this step.",
+  "Heb je een creator-/zakelijk account met statistieken? Upload dan een screenshot van je meest recente story of post (Instagram of TikTok). Zo zien restaurants je echte bereik. Geen statistieken? Sla deze stap gerust over.":
+    "Do you have a creator/business account with stats? Then upload a screenshot of your most recent story or post (Instagram or TikTok). That way restaurants see your real reach. No stats? Feel free to skip this step.",
   "Zorg dat je bereik en de periode (bijv. 30 dagen) zichtbaar zijn, of sla deze stap over.":
     "Make sure your reach and the period (e.g. 30 days) are visible, or skip this step.",
   "Wat voor content maak je?": "What kind of content do you make?",
@@ -484,6 +511,8 @@ export const EN: Record<string, string> = {
   "Deel via WhatsApp": "Share via WhatsApp",
   "Ken jij een goede content creator? Meld je aan bij Dinely en verdien met gratis diners en betaalde deals bij restaurants:":
     "Know a good content creator? Join Dinely and earn with free dinners and paid deals at restaurants:",
+  "Ben jij content creator en wil je samenwerken met restaurants? Meld je aan bij Dinely en ontdek deals: van gratis diners tot betaalde samenwerkingen 👇":
+    "Are you a content creator who wants to work with restaurants? Join Dinely and discover deals: from free dinners to paid collaborations 👇",
 
   // Mijn deals: klaar, wachten op uitbetaling
   "Wachten op uitbetaling": "Waiting for payout",
