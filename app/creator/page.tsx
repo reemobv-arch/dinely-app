@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useApp } from "@/lib/appauth";
 import { saveCreator, uploadCreatorPhoto, validateStatsImage, saveOntoereikendeAanmelding } from "@/lib/appdata";
 import { useT } from "@/lib/i18n";
+import { parseVolgers, totaalVolgers } from "@/lib/volgers";
+import { lookupInstagram } from "@/lib/igLookup";
 import Waiting from "../Waiting";
 import styles from "./creator.module.css";
 
@@ -17,6 +19,21 @@ export default function CreatorPage() {
   const router = useRouter();
   const t = useT();
   const { session, loading, profile, saveProfile } = useApp();
+
+  // Preview-modus (?preview=1): bekijk de onboarding zonder login. ?step=N springt
+  // meteen naar een stap. De Instagram-ophaal wordt dan nagebootst (geen echte API).
+  const [preview] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get("preview") === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  // Auto-ophaal van IG-volgers staat uit tot de Meta-koppeling live is. Zet
+  // NEXT_PUBLIC_IG_LOOKUP_ENABLED=1 zodra de Meta-app + envs klaarstaan. In de
+  // preview is het altijd aan zodat de UX getoond kan worden.
+  const igLookupAan = preview || process.env.NEXT_PUBLIC_IG_LOOKUP_ENABLED === "1";
 
   const [step, setStep] = useState(0);
   const [naam, setNaam] = useState("");
@@ -41,8 +58,9 @@ export default function CreatorPage() {
   const [, setDealParam] = useState("");
 
   useEffect(() => {
+    if (preview) return; // preview: geen login vereist
     if (!loading && !session) router.replace("/login");
-  }, [session, loading, router]);
+  }, [session, loading, router, preview]);
 
   useEffect(() => {
     if (profile.naam) setNaam(profile.naam);
@@ -55,15 +73,18 @@ export default function CreatorPage() {
     if (profile.categorie)
       setCategorieen(profile.categorie.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 3));
     try {
-      const p = new URLSearchParams(window.location.search).get("deal");
+      const sp = new URLSearchParams(window.location.search);
+      const p = sp.get("deal");
       if (p) setDealParam(`?deal=${p}`);
+      const st = parseInt(sp.get("step") || "", 10);
+      if (preview && Number.isFinite(st)) setStep(Math.max(0, Math.min(STEPS - 1, st)));
     } catch {
       /* negeer */
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const totaal = (ig.vol || 0) + (tt.vol || 0);
+  const totaal = totaalVolgers(ig.vol, tt.vol);
   const genoeg = totaal >= MIN_VOLGERS;
 
   // Valt de creator op het laatste scherm af op te weinig volgers? Dan bewaren we
@@ -361,17 +382,27 @@ export default function CreatorPage() {
             </div>
           </div>
         )}
-        {step === 5 && (
-          <PlatformStep
-            label="Instagram"
-            nr={`${t("Stap")} 6 ${t("van")} ${STEPS}`}
-            color="#E1306C"
-            handle={ig.handle}
-            vol={ig.vol}
-            onHandle={(v) => setIg((s) => ({ ...s, handle: v }))}
-            onVol={(v) => setIg((s) => ({ ...s, vol: v }))}
-          />
-        )}
+        {step === 5 &&
+          (igLookupAan ? (
+            <InstagramStep
+              nr={`${t("Stap")} 6 ${t("van")} ${STEPS}`}
+              handle={ig.handle}
+              vol={ig.vol}
+              preview={preview}
+              onHandle={(v) => setIg((s) => ({ ...s, handle: v }))}
+              onVol={(v) => setIg((s) => ({ ...s, vol: v }))}
+            />
+          ) : (
+            <PlatformStep
+              label="Instagram"
+              nr={`${t("Stap")} 6 ${t("van")} ${STEPS}`}
+              color="#E1306C"
+              handle={ig.handle}
+              vol={ig.vol}
+              onHandle={(v) => setIg((s) => ({ ...s, handle: v }))}
+              onVol={(v) => setIg((s) => ({ ...s, vol: v }))}
+            />
+          ))}
         {step === 6 && (
           <PlatformStep
             label="TikTok"
@@ -443,6 +474,127 @@ export default function CreatorPage() {
   );
 }
 
+function InstagramStep({
+  nr, handle, vol, preview, onHandle, onVol,
+}: {
+  nr: string; handle: string; vol: number; preview: boolean;
+  onHandle: (v: string) => void; onVol: (v: number) => void;
+}) {
+  const t = useT();
+  // "ok" = automatisch opgehaald, "manual" = zelf invullen (persoonlijk/privé/fout)
+  const [status, setStatus] = useState<"idle" | "loading" | "ok" | "manual">(
+    vol > 0 ? "manual" : "idle"
+  );
+  const [opgehaald, setOpgehaald] = useState<number | null>(null);
+
+  async function ophalen() {
+    const h = handle.trim();
+    if (!h || status === "loading") return;
+    setStatus("loading");
+    const res = await lookupInstagram(h, { preview });
+    if (res.status === "ok") {
+      onVol(res.followers);
+      setOpgehaald(res.followers);
+      setStatus("ok");
+    } else {
+      // persoonlijk/privé account of niet beschikbaar: handmatig invullen
+      setStatus("manual");
+    }
+  }
+
+  function reset() {
+    setStatus("idle");
+    setOpgehaald(null);
+    onVol(0);
+  }
+
+  return (
+    <div className={styles.stepBox}>
+      <span className="eyebrow">{nr}</span>
+      <h1 className={styles.h1}>
+        {t("Koppel")} <span style={{ color: "#E1306C" }}>Instagram</span>
+      </h1>
+      <p className={styles.lead}>{t("Geen")} Instagram? {t("Laat dan leeg.")}</p>
+
+      <label className="flabel">{t("Gebruikersnaam")}</label>
+      <div style={{ display: "flex", gap: 8 }}>
+        <input
+          className="inp"
+          value={handle}
+          placeholder="@jouwnaam"
+          style={{ flex: 1 }}
+          onChange={(e) => {
+            onHandle(e.target.value);
+            if (status === "ok") reset();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") ophalen();
+          }}
+          disabled={status === "loading"}
+        />
+        {status !== "ok" && (
+          <button
+            type="button"
+            className="btn btn-gold"
+            onClick={ophalen}
+            disabled={!handle.trim() || status === "loading"}
+            style={{ whiteSpace: "nowrap" }}
+          >
+            {status === "loading" ? t("Ophalen…") : t("Volgers ophalen")}
+          </button>
+        )}
+      </div>
+
+      {status === "loading" && (
+        <div style={{ marginTop: 14 }}>
+          <Waiting label={t("We halen je volgers op bij Instagram")} />
+        </div>
+      )}
+
+      {status === "ok" && opgehaald !== null && (
+        <div
+          style={{
+            marginTop: 16, padding: "14px 16px", borderRadius: 14,
+            border: "1px solid color-mix(in srgb, var(--good) 55%, transparent)",
+            background: "color-mix(in srgb, var(--good) 12%, transparent)",
+            display: "flex", alignItems: "center", gap: 12,
+          }}
+        >
+          <span style={{ fontSize: 20, color: "var(--good)" }}>✓</span>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 700, fontSize: 20, lineHeight: 1.1 }}>
+              {opgehaald.toLocaleString("nl-NL")} <span style={{ fontWeight: 500 }}>{t("volgers")}</span>
+            </div>
+            <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
+              {t("automatisch opgehaald via Instagram")}
+            </div>
+          </div>
+          <button type="button" onClick={reset}
+            style={{ background: "none", border: "none", color: "var(--muted)", fontSize: 13, textDecoration: "underline", cursor: "pointer" }}>
+            {t("Ander account")}
+          </button>
+        </div>
+      )}
+
+      {status === "manual" && (
+        <>
+          {opgehaald === null && handle.trim() && (
+            <p style={{ marginTop: 10, fontSize: 13, color: "var(--muted)" }}>
+              {t("We konden dit account niet automatisch ophalen (persoonlijk of privé account). Vul je volgers handmatig in.")}
+            </p>
+          )}
+          <label className="flabel" style={{ marginTop: 16 }}>{t("Aantal volgers")}</label>
+          <input className="inp" type="text" inputMode="numeric" value={vol || ""} placeholder="0"
+            onChange={(e) => onVol(parseVolgers(e.target.value))} />
+          <p className={styles.volgersHint}>
+            {t("We controleren je aantal volgers, dus vul een eerlijk aantal in. Afronden mag.")}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function PlatformStep({
   label, nr, color, handle, vol, onHandle, onVol,
 }: {
@@ -460,8 +612,8 @@ function PlatformStep({
       <label className="flabel">{t("Gebruikersnaam")}</label>
       <input className="inp" value={handle} placeholder="@jouwnaam" onChange={(e) => onHandle(e.target.value)} />
       <label className="flabel" style={{ marginTop: 16 }}>{t("Aantal volgers")}</label>
-      <input className="inp" type="number" min={0} value={vol || ""} placeholder="0"
-        onChange={(e) => onVol(Number(e.target.value))} />
+      <input className="inp" type="text" inputMode="numeric" value={vol || ""} placeholder="0"
+        onChange={(e) => onVol(parseVolgers(e.target.value))} />
       <p className={styles.volgersHint}>
         {t("We controleren je aantal volgers, dus vul een eerlijk aantal in. Afronden mag.")}
       </p>
